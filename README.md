@@ -1,5 +1,7 @@
 # Veloria
 
+![Gliding from Verdant Valley toward Stonefort in photo mode](.github/verdant-valley.png)
+
 A third-person exploration game for Android built with Godot 4.8. Explore eight regions across an 800 × 800 m height field. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
 
 From spawn, run right over the fence and low stone hurdle. Hold jump while pushing into the tall bannered wall to climb onto the top. Turn toward the valley and jump between the flags to glide. For a wall run, jump alongside either long face and keep moving parallel to it.

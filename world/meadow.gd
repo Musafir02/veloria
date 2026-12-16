@@ -34,6 +34,18 @@ func _ready() -> void:
 	var sound := preload("res://world/soundscape.gd").new()
 	add_child(sound)
 	sound.build(self)
+	var tree := get_tree()
+	if tree.auto_accept_quit:
+		tree.auto_accept_quit = false
+		tree_exiting.connect(func(): tree.auto_accept_quit = true)
+		get_window().close_requested.connect(_close.bind(sound), CONNECT_ONE_SHOT)
+
+func _close(sound: Node) -> void:
+	# Release looping players while the audio mixer is still running.
+	sound.queue_free()
+	var tree := get_tree()
+	await tree.create_timer(0.12, true, false, true).timeout
+	tree.quit()
 
 func _physics_process(_delta: float) -> void:
 	land.stream($Explorer.position)
