@@ -44,6 +44,14 @@ func _run() -> void:
 			quit(1)
 			return
 	print("PASS windmill fork to Mirrorlake dock")
+	var approach := Vector2(scene.land.snow_trail(-214),-214)
+	hero.position = Vector3(approach.x,scene.land.height_at(approach.x,approach.y)+0.1,approach.y)
+	hero.velocity = Vector3.ZERO
+	for i in range(216,320,2):
+		if not await _reach(Vector2(scene.land.snow_trail(-i),-i)):
+			quit(1)
+			return
+	print("PASS Frostcrown path to summit")
 	quit(0)
 
 func _reach(point: Vector2) -> bool:

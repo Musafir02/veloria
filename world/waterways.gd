@@ -11,9 +11,12 @@ var spray: CPUParticles3D
 var wake := 0.0
 
 func build(land: Valley, explorer: CharacterBody3D) -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	hero = explorer
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(1500, 1500)
+	plane.size = Vector2(1800, 1800)
+	plane.subdivide_width = 92
+	plane.subdivide_depth = 380
 	surface.shader = preload("res://world/water.gdshader")
 	surface.set_shader_parameter("brush", BRUSH)
 	surface.set_shader_parameter("basin", _water_map(land))
@@ -22,6 +25,31 @@ func build(land: Valley, explorer: CharacterBody3D) -> void:
 	surface.set_shader_parameter("impact", Valley.FALLS + Vector2(0, IMPACT.z))
 	_add_mesh(plane, surface, Vector3.ZERO)
 	_cascade(origin)
+	for p: Vector2 in land.Atlas.FALLS.slice(1):
+		var bottom := Vector3(p.x,land.height_at(p.x,p.y),p.y)
+		var source := bottom + Vector3(0,0,-2.0)
+		_cascade(source,0.42)
+		var shelf := Pieces.new()
+		add_child(shelf)
+		for side: int in [-1,1]:
+			for j in 3:
+				var rock := bottom + Vector3(side*(4.0+j*1.1),3.1-j,-2.9)
+				shelf.put(shelf.blob,rock,Vector3(3.7,12-j*1.8,4),Color("647771"))
+				shelf.put(shelf.blob,rock+Vector3.UP*(5.2-j),Vector3(3.9,1.9,4.5),Color("438252"))
+		shelf.finish(200)
+		var pool := CylinderMesh.new()
+		pool.height = 0.12
+		pool.top_radius = 4.0
+		pool.bottom_radius = 3.8
+		var pool_mat := StandardMaterial3D.new()
+		pool_mat.albedo_color = Color("2d9eaa")
+		pool_mat.roughness = 0.21
+		_add_mesh(pool,pool_mat,bottom + Vector3(0,0.04,1.25))
+		var veil := _spray(21,1.16,2.1,0.49)
+		veil.position = bottom
+		veil.visibility_range_end = 90
+		veil.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		veil.emission_box_extents = Vector3(2.5,0.12,0.36)
 	_rocks(origin)
 	_lilies(land)
 	var mist := _spray(64, 1.55, 3.6, 0.78)
@@ -56,7 +84,7 @@ func _add_mesh(mesh: Mesh, material: Material, point: Vector3) -> void:
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(model)
 
-func _cascade(origin: Vector3) -> void:
+func _cascade(origin: Vector3, factor := 1.0) -> void:
 	var curtain := SurfaceTool.new()
 	curtain.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in 25:
@@ -67,7 +95,7 @@ func _cascade(origin: Vector3) -> void:
 			var lip := 0.34 * sin(2.2 * x) + 0.32 * cos(0.94 * x)
 			var z := lerpf(-7, 0, t * 8) if t < 0.125 else sqrt((t - 0.125) / 0.875) * IMPACT.z
 			curtain.set_uv(Vector2(u, t))
-			curtain.add_vertex(Vector3(x, 22.12 - maxf(0, t - 0.125) * 26, z + lip))
+			curtain.add_vertex(Vector3(x, 22.12 - maxf(0, t - 0.125) * 26, z + lip + 0.75) * factor)
 			if row < 24 and col < 40:
 				var a := row * 41 + col
 				for index in [a, a + 1, a + 41, a + 1, a + 42, a + 41]:
@@ -106,12 +134,13 @@ func _rocks(origin: Vector3) -> void:
 				top -= height - 0.6
 				if top < -1:
 					break
+	stone.blob.material = slab.surface_get_material(0)
 	stone.finish()
 
 func _outcrop(rng: RandomNumberGenerator) -> ArrayMesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	mesh.set_smooth_group(-1)
+	mesh.set_smooth_group(0)
 	for ring in 4:
 		for i in 8:
 			var angle := TAU * i / 8 + ring * 0.16
@@ -129,8 +158,10 @@ func _outcrop(rng: RandomNumberGenerator) -> ArrayMesh:
 				for index in [24, a, b]:
 					mesh.add_index(index)
 	mesh.generate_normals()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/cliff.gdshader")
+	material.set_shader_parameter("brush",BRUSH)
+	material.set_shader_parameter("terrain",preload("res://assets/nature/terrain.png"))
 	mesh.set_material(material)
 	return mesh.commit()
 
@@ -142,7 +173,7 @@ func _lilies(land: Valley) -> void:
 	pads.blob.rings = 2
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 34
-	for patch in [Vector2(-50,-62), Vector2(-41,-65), Vector2(-62,-59), Vector2(-68,-80), Vector2(-73,-72)]:
+	for patch in [Vector2(-50,-62), Vector2(-41,-65), Vector2(-62,-59), Vector2(-68,-80), Vector2(-73,-72), Vector2(-68,80), Vector2(84,90), Vector2(112,111)]:
 		for i in 24:
 			var p: Vector2 = patch + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.5, 3.4)
 			if land.height_at(p.x, p.y) > -0.2 or absf(p.x - land.DOCK.x) < 2.0:

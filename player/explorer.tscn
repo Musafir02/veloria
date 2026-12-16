@@ -12,6 +12,7 @@ height = 1.81
 radius = 0.22
 
 [node name="Explorer" type="CharacterBody3D"]
+floor_max_angle = 0.89
 floor_snap_length = 0.35
 floor_constant_speed = true
 script = ExtResource("1")
@@ -28,16 +29,16 @@ script = ExtResource("2")
 position = Vector3(0, 1.44, 0)
 
 [node name="Arm" type="SpringArm3D" parent="Pivot"]
-rotation = Vector3(-0.24, 0, 0)
+rotation = Vector3(-0.125, 0, 0)
 shape = SubResource("CameraProbe")
-spring_length = 4.7
+spring_length = 5.25
 margin = 0.08
 
 [node name="Camera" type="Camera3D" parent="Pivot/Arm"]
 current = true
 fov = 62.0
 near = 0.08
-far = 820.0
+far = 1220.0
 
 [node name="Controls" type="Control" parent="."]
 anchors_preset = 15

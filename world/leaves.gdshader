@@ -8,6 +8,9 @@ varying vec2 coords;
 
 void vertex() {
 	float breeze = sin(VERTEX.x * 0.63 + VERTEX.z * 0.38 - 2.3 * TIME);
+	float limb = sin(dot(MODEL_MATRIX[3].xz,vec2(0.71,0.29)) + TIME*1.41);
+	VERTEX.y += 0.061 * limb;
+	breeze += 0.6 * limb + 0.22 * sin(TIME * 4.9 + VERTEX.z * 5.8);
 	VERTEX.xz += vec2(0.12,0.05) * breeze * (fringe ? 1.0 : 0.48);
 	coords = vec2(VERTEX.x + VERTEX.z * 0.57, VERTEX.y - VERTEX.z * 0.41) * 0.26;
 	float top = clamp(NORMAL.y * 0.5 + 0.5,0.0,1.0);
@@ -17,7 +20,7 @@ void vertex() {
 
 void fragment() {
 	vec2 value = texture(brush,coords).rg;
-	float lighting = 0.64 + 0.24 * value.r + 0.125 * floor(value.g * 4.0);
+	float lighting = 0.46 + 0.38 * value.r + 0.155 * floor(value.g * 4.6);
 	if (fringe) {
 		vec4 leaf = texture(leaves,UV);
 		if (leaf.a < 0.46) { discard; }

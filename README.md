@@ -1,12 +1,16 @@
 # Veloria
 
-A third-person exploration game for Android built with Godot 4.8. Explore Verdant Valley, a 500 × 500 m landscape. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
+A third-person exploration game for Android built with Godot 4.8. Explore eight regions across an 800 × 800 m height field. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
 
-Phase 5 adds climbing, wall running, automatic vaults and gliding. From spawn, run right over the fence and low stone hurdle. Hold jump while pushing into the tall bannered wall to climb onto the top. Turn toward the valley and jump between the flags to glide. For a wall run, jump alongside either long face and keep moving parallel to it.
+From spawn, run right over the fence and low stone hurdle. Hold jump while pushing into the tall bannered wall to climb onto the top. Turn toward the valley and jump between the flags to glide. For a wall run, jump alongside either long face and keep moving parallel to it.
 
 Mirrorlake connects to the river west of the bridge. Take the left fork downhill, pass the windmill on its south side and follow the trail to the wooden dock. Swim across the lake to the waterfall or head west to the golden tree on the island. Android renders the 3D scene at 75% of each screen dimension with MSAA disabled. The HUD stays at native resolution.
 
-Deep water automatically switches the explorer to surface swimming. Stop moving to tread water. Swim toward a shallow bank to walk out. You can swim between the bridge supports. The snow peaks beyond the coast are scenery. The upper-left counter displays the local frame rate.
+Deep water automatically switches the explorer to surface swimming. Stop moving to tread water. Swim toward a shallow bank to walk out. You can swim between the bridge supports. Follow the northern path past Stonefort to climb Frostcrown Peaks. The upper-left counter displays the local frame rate.
+
+West of the lake, Whisperwood gives way to the Ancient Kingdom. Walk through the library under the ruins to find the buried streets. Head east to ride the Skyreach updrafts or south to dive around the Azure Coast islands. Weather changes over an 18-minute day. Exploration is optional, with unlimited sprint, climbing and flight time.
+
+Approach a lookout to unlock travel from the field journal. The map uncovers nearby terrain and remembers visited places in `user://atlas.cfg`. Temple inscriptions stay in the journal. Photo mode pauses gameplay, lets you aim by dragging and saves a clean PNG in the Godot user data directory.
 
 Open project.godot in Godot 4.8 and press F5. The first import builds the six FBX files in assets/hero. The playable model comes from Idle.fbx. The other five files supply animation clips.
 
@@ -15,7 +19,13 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 | Move | WASD or arrows | Left stick |
 | Walk | Hold Ctrl | Push stick partway |
 | Sprint | Hold Shift | Tap double chevron to toggle |
-| Jump | Space | Tap up arrow |
+| Jump / double jump | Space, again in air | Tap up arrow again in air |
+| Slide while running | C | Tap down arrow |
+| Dive / surface | Hold C / release | Hold down arrow / release |
+| Map, journal and travel | M | Atlas |
+| Photo mode | P, drag to aim, scroll to zoom | Photo, drag to aim |
+| Sit or stand by a bench | E | Sit / Stand |
+| Advance three hours near a bench | T | Wait |
 | Vault | Run into a low obstacle | Push stick fully toward it |
 | Climb | Hold Space and move into the wall | Hold up arrow and push toward wall |
 | Wall run | Hold Space and move along the wall | Hold up arrow and push parallel |
@@ -36,7 +46,9 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 - player/poses.gd builds swimming and traversal clips from the character skeleton.
 - world/grass.gd reuses overlapping tiles within a moving 5 × 5 grid.
 - assets/nature/terrain.png stores grass, path and cliff detail in RGB order. The brush texture stores broad noise, leaf strokes and bark grain. These two mipmapped masks use linear sampling. The leaf silhouette uses alpha coverage.
-- ui/ displays the frame rate.
+- world/atlas.gd sets the regions and landmark coordinates. world/sites.gd builds their architecture.
+- world/climate.gd drives the sun, fog and weather. world/soundscape.gd mixes the original regional scores and effects in assets/sound/.
+- ui/ displays the frame rate, field journal and map.
 - tests/ checks movement, animation transitions, touch input and camera collision.
 
 ## Local checks
@@ -49,6 +61,7 @@ godot --headless --fixed-fps 60 -s tests/exploration.gd
 godot --headless --fixed-fps 60 -s tests/routes.gd
 godot --headless --fixed-fps 60 -s tests/water.gd
 godot --headless --fixed-fps 60 -s tests/traversal.gd
+godot --headless --fixed-fps 60 -s tests/atlas.gd
 ```
 
 ## Android debug build

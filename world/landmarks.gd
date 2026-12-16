@@ -2,22 +2,25 @@ extends Node3D
 
 const Pieces := preload("res://world/pieces.gd")
 const Valley := preload("res://world/valley.gd")
-const STONE := Color("ddc9a1")
-const EDGE := Color("91816c")
+const STONE := Color("b1a795")
+const EDGE := Color("645864")
 const OAK := Color("724333")
-const TILE := Color("bc4930")
+const TILE := Color("804552")
 const CLOTH := Color("057f8b")
 
-var sails := Pieces.new()
+var rotors: Array[Pieces] = []
 
 func build(land: Valley) -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var site := Pieces.new()
 	add_child(site)
+	site.weathered()
 	_ridge_wall(site)
 	_bridge(site, land.BRIDGE_Z)
 	_dock(site, land.DOCK)
 	_fort(site, Vector3(land.FORT.x, 31, land.FORT.y))
 	_mill(site, Vector3(land.MILL.x, 9, land.MILL.y))
+	_mill(site, Vector3(58, land.height_at(58,85),85))
 	for point in [Vector2(0, 38), Vector2(-165, 68), Vector2(60, -202), Vector2(168, -47)]:
 		_gate(site, Vector3(point.x, land.height_at(point.x, point.y), point.y))
 	for side in [-1, 1]:
@@ -36,7 +39,8 @@ func build(land: Valley) -> void:
 	site.finish()
 
 func _process(delta: float) -> void:
-	sails.rotate_z(-0.39 * delta)
+	for sails in rotors:
+		sails.rotate_z(-0.39 * delta)
 
 func _ridge_wall(site: Pieces) -> void:
 	# A clear run along the west face leads to a launch above the lake trail.
@@ -87,11 +91,21 @@ func _mill(site: Pieces, base: Vector3) -> void:
 	site.pillar(base + Vector3.UP * 5, 3.4, 11, Color("ffedbf"))
 	for y in [0.5, 6.5, 10.3]:
 		site.put(site.tube, base + Vector3.UP * y, Vector3(7.2, 0.46, 7.2), OAK)
-	site.put(site.roof, base + Vector3.UP * 13, Vector3(9.4, 5, 9.4), TILE)
+	for tier in 6:
+		var width := 9.35 - 1.37*tier
+		site.put(site.roof,base+Vector3.UP*(12.9+tier*0.49),Vector3(width,5.0-tier*0.77,width),TILE.lightened(0.023*tier))
+	for i in 16:
+		var axes := Basis(Vector3.UP,TAU*i/16)
+		site.put(site.cube,base+axes*Vector3(0,8.43,3.39),Vector3(0.14,3.8,0.15),OAK,axes)
+		site.put(site.cube,base+axes*Vector3(0,7.34,4.02),Vector3(0.11,1.4,0.1),OAK,axes)
+		site.put(site.cube,base+axes*Vector3(0,8.02,4.02),Vector3(1.61,0.1,0.13),OAK,axes)
+	site.put(site.tube,base+Vector3.UP*6.62,Vector3(8.45,0.27,8.45),OAK)
 	site.box(base + Vector3(0, 1.5, 3.37), Vector3(1.65, 3, 0.2), OAK)
 	for i in 8:
 		var axes := Basis(Vector3.UP, TAU * i / 8)
 		site.put(site.cube, base + axes * Vector3(0, 4.7, 3.34), Vector3(0.8, 1.45, 0.22), CLOTH, axes)
+	var sails := Pieces.new()
+	rotors.append(sails)
 	add_child(sails)
 	sails.position = base + Vector3(0, 9.7, 4.6)
 	sails.put(sails.blob, Vector3.ZERO, Vector3.ONE * 1.4, OAK)
@@ -99,7 +113,9 @@ func _mill(site: Pieces, base: Vector3) -> void:
 		var axis := Basis(Vector3.BACK, i * PI / 2)
 		sails.put(sails.cube, axis * Vector3(0, 4, 0), Vector3(0.28, 8.4, 0.28), OAK, axis)
 		sails.put(sails.cube, axis * Vector3(0.83, 5.5, 0), Vector3(1.44, 5.1, 0.12), Color("fff6cf"), axis)
-		for y in [3.0, 5.5, 8.0]:
+		for x in [0.18,1.49]:
+			sails.put(sails.cube,axis*Vector3(x,5.5,0.1),Vector3(0.09,5.19,0.07),OAK,axis)
+		for y in [3.0, 3.84, 4.68, 5.5, 6.32, 7.16, 8.0]:
 			sails.put(sails.cube, axis * Vector3(0.8, y, 0.08), Vector3(1.64, 0.1, 0.1), OAK, axis)
 	sails.finish()
 
@@ -107,10 +123,27 @@ func _fort(site: Pieces, center: Vector3) -> void:
 	for side in [-1, 1]:
 		for z in [-9, 9]:
 			var tower := center + Vector3(11 * side, 0, z)
-			var height := 12 if z > 0 else 18
+			var height := 13 if z > 0 else (27 if side < 0 else 20)
 			site.pillar(tower + Vector3.UP * (height * 0.5 - 1), 3.2, height + 2, STONE)
 			site.put(site.tube, tower + Vector3.UP * height, Vector3(7.2, 1.4, 7.2), EDGE)
-			site.put(site.roof, tower + Vector3.UP * (height + 4), Vector3(8.4, 7, 8.4), TILE)
+			for y in range(1,height,5):
+				site.put(site.tube,tower+Vector3.UP*y,Vector3(6.64,0.32,6.64),EDGE)
+			for i in 14:
+				if height == 27 and i in [0,7]:
+					continue
+				var radial := Basis(Vector3.UP,TAU*i/14)
+				var rim := tower + radial.z*3.1 + Vector3.UP*(height+1.1)
+				site.put(site.cube,rim,Vector3(0.84,1.15,0.76),STONE,radial)
+				site.put(site.cube,rim+Vector3.UP*0.61,Vector3(0.99,0.17,0.94),EDGE,radial)
+			site.pillar(tower+Vector3.UP*(height+0.36),3.19,0.72,EDGE)
+			if height < 27:
+				for tier in 3:
+					var diameter := 6.4-tier*1.41
+					site.put(site.roof,tower+Vector3.UP*(height+3.3+tier*1.87),Vector3(diameter,5.6,diameter),TILE.lightened(tier*0.04))
+				site.beam(tower+Vector3.UP*(height+8),tower+Vector3.UP*(height+11),0.15,OAK)
+				site.box(tower+Vector3(1.15,height+10,0),Vector3(2.3,1.15,0.08),CLOTH)
+			else:
+				site.box(tower+Vector3(0,height+0.58,4.2),Vector3(2.8,0.32,4.2),OAK,true)
 			for i in 8:
 				var axis := Basis(Vector3.UP, i * PI / 4)
 				site.put(site.cube, tower + axis * Vector3(0, height - 3, 3.12), Vector3(0.48, 1.8, 0.25), OAK, axis)
@@ -118,6 +151,14 @@ func _fort(site: Pieces, center: Vector3) -> void:
 		site.box(center + Vector3(7 * side, 3, 9), Vector3(7, 8, 1), STONE, true)
 		for i in range(-6, 7, 2):
 			site.box(center + Vector3(11 * side, 7.5, i), Vector3(1.2, 1, 1), EDGE)
+	for side: int in [-1,1]:
+		site.box(center+Vector3(side*7,3,-9),Vector3(7,8,1),STONE,true)
+		for i in 6:
+			var foot := center+Vector3(side*(3.6+i*1.27),7.2,9)
+			site.box(foot,Vector3(0.76,1.3,1.22),EDGE)
+		var door := center+Vector3(side*2.22,1.66,9.63)
+		for i in 4:
+			site.box(door+Vector3(0,i*0.75-1.42,0),Vector3(0.65,0.7,0.24),OAK,false,side*0.44)
 	_gate(site, center + Vector3(0, 0, 9))
 	_gate(site, center + Vector3(0, 0, -9))
 
