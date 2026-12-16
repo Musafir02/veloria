@@ -28,7 +28,7 @@ script = ExtResource("2")
 position = Vector3(0, 1.44, 0)
 
 [node name="Arm" type="SpringArm3D" parent="Pivot"]
-rotation = Vector3(-0.19, 0, 0)
+rotation = Vector3(-0.24, 0, 0)
 shape = SubResource("CameraProbe")
 spring_length = 4.7
 margin = 0.08
@@ -37,7 +37,7 @@ margin = 0.08
 current = true
 fov = 62.0
 near = 0.08
-far = 450.0
+far = 820.0
 
 [node name="Controls" type="Control" parent="."]
 anchors_preset = 15

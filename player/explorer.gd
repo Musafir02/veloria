@@ -10,6 +10,7 @@ const GRAVITY := 21.0
 @onready var pivot: Node3D = $Pivot
 @onready var arm: SpringArm3D = $Pivot/Arm
 
+var spawn := Vector3.ZERO
 var grace := 0.0
 var jump_buffer := 0.0
 
@@ -49,6 +50,6 @@ func _physics_process(delta: float) -> void:
 	jump_buffer = maxf(0.0, jump_buffer - delta)
 	move_and_slide()
 	visual.update_pose(Vector2(velocity.x, velocity.z).length(), velocity.y, is_on_floor())
-	if global_position.y < -2.6:
-		global_position = Vector3(0, 2, 0)
+	if global_position.y < -0.46:
+		global_position = spawn
 		velocity = Vector3.ZERO

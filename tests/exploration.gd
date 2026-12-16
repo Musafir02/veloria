@@ -32,6 +32,9 @@ func _run() -> void:
 	var arm := hero.get_node("Pivot/Arm")
 	await _frames(15)
 	_check(hero.is_on_floor() and model.state == "idle", "idle on terrain")
+	var fps := scene.get_node("HUD/FPS")
+	_check(fps.text.ends_with(" FPS") and fps.get_theme_color("font_color") == Color.WHITE, "white FPS label")
+	_check(fps.position.x < 50 and fps.position.y < 50, "top left placement")
 	Input.action_press("north")
 	Input.action_press("walk")
 	await _frames(12)
@@ -45,6 +48,7 @@ func _run() -> void:
 	Input.action_release("north")
 	Input.action_release("sprint")
 	await _frames(20)
+	var start_y: float = hero.position.y
 	_touch(controls, 1, controls.home + Vector2.RIGHT * 70, true)
 	_touch(controls, 2, controls.size * 0.65, true)
 	var drag := InputEventScreenDrag.new()
@@ -53,7 +57,7 @@ func _run() -> void:
 	controls._input(drag)
 	_touch(controls, 3, controls.leap, true)
 	await _frames(10)
-	_check(hero.position.y > 0.5 and model.state == "jump", "touch jump")
+	_check(hero.position.y > start_y + 0.5 and model.state == "jump", "touch jump")
 	_check(hero.velocity.x > 0 and arm.rotation.x < -1, "move and orbit simultaneously")
 	for id in [1, 2, 3]:
 		_touch(controls, id, Vector2.ZERO, false)
@@ -62,12 +66,13 @@ func _run() -> void:
 	_check(model.state == "fall", "fall")
 	await _frames(36)
 	_check(hero.is_on_floor(), "land")
-	hero.position = Vector3(2.8, 0.1, -14)
+	hero.position = Vector3(63.1, 31.1, -147)
 	hero.pivot.rotation.y = 0
 	arm.rotation.x = 0
 	await _frames(12)
 	_check(arm.get_hit_length() < 2.0, "camera clears gate")
 	hero.position = Vector3(0, -5, 0)
 	await _frames(4)
-	_check(hero.position.y > 0, "return from shoreline")
+	_check(hero.position.distance_to(hero.spawn) < 0.5, "return from shoreline")
+	_check(scene.get_node("Grass").active.size() <= 25, "bounded grass tiles")
 	quit(1 if failures else 0)

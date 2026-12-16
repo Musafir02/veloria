@@ -1,6 +1,8 @@
 # Veloria
 
-A third-person exploration game for Android built with Godot 4.8. Phase 1 is a small movement test island. The stone gate tests camera obstruction, the steps test jumping, and the outer slopes test ground contact. Entering deep water returns the explorer to spawn.
+A third-person exploration game for Android built with Godot 4.8. Phase 2 opens Verdant Valley, a 500 × 500 m landscape. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
+
+Deep water returns the explorer to the ridge. Swimming and building interiors are outside this phase. The snow peaks beyond the coast are scenery. The upper-left counter displays the local frame rate.
 
 Open project.godot in Godot 4.8 and press F5. The first import builds the six FBX files in assets/hero. The playable model comes from Idle.fbx. The other five files supply animation clips.
 
@@ -16,7 +18,10 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 
 - player/ owns the physics body, orbit camera and in-place animation clips.
 - input/ translates desktop and touch input to movement, look and jump.
-- world/ builds the test island from a fixed seed.
+- world/valley.gd samples one height grid for visuals, props and terrain collision.
+- world/landmarks.gd and groves.gd batch structures and vegetation using pieces.gd.
+- world/grass.gd reuses overlapping tiles within a moving 5 × 5 grid.
+- ui/ displays the frame rate.
 - tests/ checks movement, animation transitions, touch input and camera collision.
 
 ## Local checks
@@ -26,6 +31,7 @@ Run from the repository root with Godot 4.8 on PATH.
 ```sh
 godot --headless --import
 godot --headless --fixed-fps 60 -s tests/exploration.gd
+godot --headless --fixed-fps 60 -s tests/routes.gd
 ```
 
 ## Android debug build
