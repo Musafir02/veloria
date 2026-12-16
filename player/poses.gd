@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Build movement clips from the same bind pose and track paths as the FBX actions.
-const DURATIONS := {"swim": 1.24, "tread": 2.1, "climb": 0.92, "glide": 2.4, "vault": 0.5}
+const DURATIONS := {"slide": 0.68, "sit": 3.0, "dive": 1.2, "swim": 1.24, "tread": 2.1, "climb": 0.92, "glide": 2.4, "vault": 0.5}
 
 static func clip(rig: Skeleton3D, idle: Animation, action: String) -> Animation:
 	var result := Animation.new()
@@ -34,6 +34,12 @@ static func clip(rig: Skeleton3D, idle: Animation, action: String) -> Animation:
 
 static func _hips(action: String, phase: float) -> Vector3:
 	match action:
+		"sit":
+			return Vector3(0, 0.57, 0)
+		"slide":
+			return Vector3(0, 0.38, 0)
+		"dive":
+			return Vector3(0, 0.98, -0.17)
 		"swim":
 			return Vector3(0, 1.19 + 0.046 * sin(phase), -0.24)
 		"tread":
@@ -45,10 +51,22 @@ static func _hips(action: String, phase: float) -> Vector3:
 	return Vector3(0, 1.04, 0)
 
 static func _rotation(joint: String, phase: float, action: String, parent_axes: Basis, bind_axis: Vector3) -> Basis:
-	if action != "swim" and action != "tread":
+	if action in ["slide", "sit"]:
+		if joint == "Hips":
+			return Basis(Vector3.RIGHT, -0.39 if action == "slide" else 0.1)
+		if joint.ends_with("UpLeg"):
+			return Basis(Vector3.RIGHT, -1.54 if action == "sit" else -1.04)
+		if joint.ends_with("Leg"):
+			return Basis(Vector3.RIGHT, 1.5 if action == "sit" else 0.32)
+		if joint.ends_with("Arm") and not joint.ends_with("ForeArm"):
+			return Basis(Vector3.BACK, -1.29 if joint.begins_with("Left") else 1.29)
+		return Basis.IDENTITY
+	if action not in ["swim", "tread", "dive"]:
 		return _traversal(joint, phase, action, parent_axes, bind_axis)
-	var moving := action == "swim"
+	var moving := action != "tread"
 	var lean := 0.98 if moving else 0.12
+	if action == "dive":
+		lean = 1.66
 	var sweep := 0.5 - 0.5 * cos(phase)
 	var side := 1.0 if joint.begins_with("Left") else -1.0
 	if joint == "Hips":

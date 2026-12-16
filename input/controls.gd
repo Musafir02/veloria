@@ -10,12 +10,14 @@ const PAPER := Color(1.0, 0.985, 0.86, 0.95)
 const KEYS := {
 	"west": [KEY_A, KEY_LEFT], "east": [KEY_D, KEY_RIGHT],
 	"north": [KEY_W, KEY_UP], "south": [KEY_S, KEY_DOWN],
-	"leap": [KEY_SPACE], "sprint": [KEY_SHIFT], "walk": [KEY_CTRL]
+	"leap": [KEY_SPACE], "sprint": [KEY_SHIFT], "walk": [KEY_CTRL], "lower": [KEY_C]
 }
 
 var stick := Vector2.ZERO
 var move_id := -1
 var look_id := -1
+var lower_id := -1
+var lower_button: Vector2
 var jump_id := -1
 var fast := false
 var touch := false
@@ -39,6 +41,7 @@ func _ready() -> void:
 func _layout() -> void:
 	home = Vector2(156, size.y - 146)
 	leap = size - Vector2(118, 124)
+	lower_button = leap - Vector2(0, 126)
 	dash = leap - Vector2(128, -24)
 	queue_redraw()
 
@@ -48,6 +51,9 @@ func direction() -> Vector2:
 func jump_held() -> bool:
 	return jump_id >= 0 or Input.is_action_pressed("leap")
 
+func lowering() -> bool:
+	return lower_id >= 0 or Input.is_action_pressed("lower")
+
 func walking() -> bool:
 	return Input.is_action_pressed("walk")
 
@@ -56,12 +62,16 @@ func sprinting() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		move_id = -1
-		look_id = -1
-		jump_id = -1
-		stick = Vector2.ZERO
-		fast = false
-		queue_redraw()
+		clear_input()
+
+func clear_input() -> void:
+	move_id = -1
+	look_id = -1
+	jump_id = -1
+	stick = Vector2.ZERO
+	fast = false
+	lower_id = -1
+	queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("leap"):
@@ -77,6 +87,8 @@ func _input(event: InputEvent) -> void:
 			elif event.position.distance_to(leap) < BUTTON:
 				jump_id = event.index
 				jump.emit()
+			elif event.position.distance_to(lower_button) < BUTTON:
+				lower_id = event.index
 			elif event.position.distance_to(dash) < BUTTON:
 				fast = not fast
 			elif event.position.x > size.x * 0.36 and look_id < 0:
@@ -87,6 +99,8 @@ func _input(event: InputEvent) -> void:
 				stick = Vector2.ZERO
 			if event.index == look_id:
 				look_id = -1
+			if event.index == lower_id:
+				lower_id = -1
 			if event.index == jump_id:
 				jump_id = -1
 		queue_redraw()
@@ -113,6 +127,8 @@ func _draw() -> void:
 	draw_circle(home + stick * 58, 30, PAPER, true, -1, true)
 	_disc(leap, BUTTON, jump_id >= 0)
 	_disc(dash, BUTTON - 6, fast)
+	_disc(lower_button, BUTTON - 6, lower_id >= 0)
+	draw_polyline(PackedVector2Array([lower_button + Vector2(-16, -8), lower_button + Vector2(0, 9), lower_button + Vector2(16, -8)]), PAPER, 5, true)
 	draw_line(leap + Vector2(0, 17), leap - Vector2(0, 19), PAPER, 5, true)
 	draw_line(leap + Vector2(-15, 21), leap + Vector2(15, 21), PAPER, 4, true)
 	for p: Vector2 in [leap + Vector2(0, -10), dash + Vector2(0, -9), dash + Vector2(0, 7)]:

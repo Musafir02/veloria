@@ -29,6 +29,7 @@ func _ready() -> void:
 		library.add_animation(action, clip)
 		source.free()
 	var skeleton: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
+	preload("res://player/mantle.gd").dress(body,skeleton)
 	for action: String in Poses.DURATIONS:
 		library.add_animation(action, Poses.clip(skeleton, library.get_animation("idle"), action))
 	add_child(glider)
@@ -78,5 +79,9 @@ func update_pose(speed: float, lift: float, grounded: bool, swimming := false, t
 	if next == "swim":
 		animator.speed_scale = clampf(speed / 2.4, 0.85, 1.7)
 	if next != state:
+		var stride := next in STRIDE_SPEED and state in STRIDE_SPEED
+		var phase := animator.current_animation_position / animator.current_animation_length if stride else 0.0
 		state = next
-		animator.play("motion/" + next, 0.12)
+		animator.play("motion/" + next, 0.16 if stride else 0.1)
+		if stride:
+			animator.seek(phase * animator.current_animation_length)

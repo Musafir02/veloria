@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Atlas := preload("res://world/atlas.gd")
 const WALK := 1.55
 const RUN := 4.75
 const SPRINT := 7.2
@@ -17,6 +18,12 @@ var swimming := false
 var burst := 0.0
 var spawn := Vector3.ZERO
 var grace := 0.0
+var extra_jump := true
+var diving := false
+var slide := 0.0
+var lower_held := false
+var seated := false
+var look_delta := Vector2.ZERO
 var jump_buffer := 0.0
 
 func _ready() -> void:
@@ -25,6 +32,11 @@ func _ready() -> void:
 	controls.jump.connect(queue_jump)
 
 func orbit(distance: Vector2) -> void:
+	look_delta += distance
+
+func _camera(delta: float) -> void:
+	var distance := look_delta * (1 - exp(-28 * delta))
+	look_delta -= distance
 	pivot.rotation.y -= distance.x * 0.004
 	arm.rotation.x = clampf(arm.rotation.x - distance.y * 0.004, -1.12, 0.42)
 
@@ -32,12 +44,23 @@ func queue_jump() -> void:
 	jump_buffer = 0.14
 
 func _physics_process(delta: float) -> void:
-	if global_position.y < -4:
+	_camera(delta)
+	if seated:
+		jump_buffer = 0
+		velocity = Vector3.ZERO
+		visual.update_pose(0, 0, true, false, "sit")
+		return
+	if global_position.y < -12 or (global_position.y < -4 and not swimming):
 		traversal.reset()
 		global_position = spawn
+		reset_physics_interpolation()
 		velocity = Vector3.ZERO
 	# Hysteresis keeps contact with a gently sloping bank from toggling states.
 	swimming = position.y < (-1.06 if swimming else -1.20)
+	var lower: bool = controls.lowering()
+	diving = swimming and lower
+	if is_on_floor() or swimming:
+		extra_jump = true
 	var stick: Vector2 = controls.direction()
 	var direction := pivot.basis * Vector3(stick.x, 0, stick.y).normalized()
 	var speed := RUN
@@ -53,16 +76,36 @@ func _physics_process(delta: float) -> void:
 			speed = 5.6
 		speed *= stick.length()
 	var flat := Vector3(velocity.x, 0, velocity.z)
-	flat = flat.move_toward(direction * speed, (30.0 if is_on_floor() else 12.0) * delta)
+	if lower and not lower_held and is_on_floor() and flat.length() > 3.0 and not swimming:
+		slide = 0.68
+	lower_held = lower
+	if swimming or not is_on_floor() or jump_buffer > 0:
+		slide = 0.0
+	slide = maxf(0, slide - delta)
+	if slide > 0:
+		flat = flat.normalized()
+		if not direction.is_zero_approx():
+			flat = flat.rotated(Vector3.UP,clampf(flat.signed_angle_to(direction,Vector3.UP),-2*delta,2*delta))
+		flat *= 3.6 + slide * 7.5
+	elif traversal.action != "glide" or not controls.jump_held():
+		var acceleration := 32.0 if is_on_floor() else 12.0
+		if swimming:
+			acceleration = 9.0
+		flat = flat.move_toward(direction * speed, acceleration * delta)
 	velocity.x = flat.x
 	velocity.z = flat.z
 	if swimming:
 		traversal.reset()
 		grace = 0.0
 		jump_buffer = 0.0
-		velocity.y = clampf((FLOAT_Y - position.y) * 9.0, -2.0, 4.0)
-	elif jump_buffer > 0 and (grace > 0 or is_on_floor()):
-		velocity.y = 7.6
+		var lift := -3.1 if diving else clampf((FLOAT_Y - position.y) * 9.0, -2.0, 4.0)
+		velocity.y = move_toward(velocity.y, lift, 26 * delta)
+	elif jump_buffer > 0 and traversal.action != "vault" and (extra_jump or grace > 0 or is_on_floor()):
+		if grace <= 0 and not is_on_floor():
+			extra_jump = false
+			velocity.y = 7.0
+		else:
+			velocity.y = 7.6
 		grace = 0.0
 		jump_buffer = 0.0
 	else:
@@ -77,6 +120,10 @@ func _physics_process(delta: float) -> void:
 		if traversal.action != "":
 			grace = 0.0
 			jump_buffer = 0.0
+	if slide > 0:
+		facing = flat.normalized()
+	if traversal.action == "glide" and position.y < 112 and Atlas.in_gust(Vector2(position.x, position.z)):
+		velocity.y = 8.5
 	if not facing.is_zero_approx():
 		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-18.0 * delta))
 	var lean := 1.0 - exp(-12.0 * delta)
@@ -92,6 +139,14 @@ func _physics_process(delta: float) -> void:
 	var limit := Valley.EXTENT - 1.0
 	position.x = clampf(position.x, -limit, limit)
 	position.z = clampf(position.z, -limit, limit)
+	var target_fov := 62.0 + 6.0 * smoothstep(4.75, 8.8, flat.length())
+	$Pivot/Arm/Camera.fov = lerpf($Pivot/Arm/Camera.fov, target_fov, 1 - exp(-5 * delta))
 	var clearance := (pivot.global_position.y - 0.28) / arm.spring_length
-	arm.rotation.x = minf(arm.rotation.x, asin(clampf(clearance, -1.0, 1.0)))
-	visual.update_pose(Vector2(velocity.x, velocity.z).length(), velocity.y, is_on_floor(), swimming, traversal.action)
+	if position.y > -1.65 and not diving:
+		arm.rotation.x = minf(arm.rotation.x, asin(clampf(clearance, -1.0, 1.0)))
+	var pose: String = traversal.action
+	if diving:
+		pose = "dive"
+	elif slide > 0:
+		pose = "slide"
+	visual.update_pose(Vector2(velocity.x, velocity.z).length(), velocity.y, is_on_floor(), swimming, pose)

@@ -1,17 +1,41 @@
 shader_type sky;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
+uniform float daylight = 1.0;
+uniform float dusk = 0.0;
+uniform float storm = 0.0;
+uniform float aurora = 0.0;
+uniform vec3 solar;
+
+float star(vec2 p) {
+	vec2 cell = floor(p);
+	float seed = fract(sin(dot(cell,vec2(14.71, 92.73))) * 4321.31);
+	return step(0.973, seed) * (1.0 - smoothstep(0.01, 0.15, length(fract(p) - 0.5)));
+}
 
 void sky() {
-	float elevation = max(EYEDIR.y, 0.0);
-	vec3 blue = mix(vec3(0.72,0.91,1.0), vec3(0.036,0.346,0.814), smoothstep(0.0,0.55,elevation));
-	blue = mix(blue, vec3(0.02,0.14,0.53), smoothstep(0.47,1.0,elevation));
-	vec2 p = EYEDIR.xz / (0.27 + elevation) * 0.205;
-	float drift = texture(brush, p).r;
-	float wisps = texture(brush, p * 3.1).r;
-	float field = drift * 0.78 + wisps * 0.22;
-	float edge = smoothstep(0.53,0.554, field);
-	vec3 cloud = mix(vec3(0.56,0.756,0.96),vec3(1.06,1.05,1.02), smoothstep(0.51,0.68,field + elevation * 0.065));
-	vec3 lit = mix(blue,cloud,edge * smoothstep(0.02,0.21,elevation));
-	float sun = max(dot(EYEDIR,LIGHT0_DIRECTION),0.0);
-	COLOR = lit + vec3(1.0,0.85,0.64) * (0.21 * pow(sun,12.0) + 0.75 * smoothstep(0.998,0.9999,sun));
+	float h = max(EYEDIR.y, 0.0);
+	vec2 p = EYEDIR.xz / (0.18 + h);
+	vec3 horizon = mix(vec3(0.054,0.094,0.195),vec3(0.81,0.938,1.0),daylight);
+	horizon = mix(horizon, vec3(1.0,0.45,0.23), dusk);
+	vec3 zenith = mix(vec3(0.006,0.012,0.061),vec3(0.038,0.268,0.72),daylight);
+	vec3 sky_color = mix(horizon, zenith, smoothstep(0.0,0.62,pow(h,0.79)));
+	vec2 drift = vec2(0.0037,-0.0012) * TIME;
+	vec2 uv = p * 0.143 + drift;
+	float large = texture(brush,uv).r;
+	float small = texture(brush,uv * 2.48 + drift).r;
+	float field = 0.62 * large + 0.26 * small + 0.12 * texture(brush,uv * 6.9).r;
+	float edge = smoothstep(0.499,0.557,field + storm * 0.13);
+	float light = smoothstep(0.46,0.60,field + 0.078 * h - 0.062 * small);
+	vec3 cloud = mix(vec3(0.36,0.54,0.83),vec3(1.05,1.02,0.97),light);
+	cloud = mix(cloud,vec3(1.0,0.61,0.42),dusk * 0.6);
+	cloud *= mix(vec3(0.063,0.092,0.155),vec3(1.0),daylight);
+	float sun = max(dot(EYEDIR,solar),0.0);
+	float moon = max(dot(EYEDIR,-solar),0.0);
+	float band = h - 0.34 - 0.12 * sin(5.0 * p.x + TIME * 0.25 + large);
+	float ribbon = exp(-abs(band) * 10.0) * texture(brush, vec2(p.x * 1.5, h * 0.15 + TIME * 0.013)).r;
+	sky_color += (1.0-daylight) * (1.0-dusk) * (star(p * 92.0) * smoothstep(0.04,0.32,h) + smoothstep(0.9988,0.9992,moon) + 0.18 * pow(moon,56.0));
+	sky_color += vec3(0.07,0.92,0.68) * ribbon * aurora;
+	sky_color += vec3(1.0,0.84,0.48) * (0.43 * pow(sun,13.0) + 2.0 * smoothstep(0.998,0.999,sun));
+	vec3 lit = mix(sky_color,cloud,edge * smoothstep(0.0,0.136,h));
+	COLOR = mix(lit, vec3(0.18,0.25,0.34) * (0.25+daylight) * (0.45+field), storm * 0.8);
 }

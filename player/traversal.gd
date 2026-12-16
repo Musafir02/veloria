@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Atlas := preload("res://world/atlas.gd")
 const MAX_VAULT := 1.38
 const GLIDE_SPEED := 8.8
 const SINK_SPEED := 1.85
@@ -58,7 +59,7 @@ func steer(body: CharacterBody3D, direction: Vector3, forward: Vector3, held: bo
 			run_lift = maxf(-2.0, run_lift - 4.2 * delta) if was_running else 2.4
 			body.velocity = facing * RUN_SPEED - normal * 2.2 + Vector3.UP * run_lift
 			return
-	if body.velocity.y > 0 or body.position.y < 0.15:
+	if (body.velocity.y > 0 and not Atlas.in_gust(Vector2(body.position.x, body.position.z))) or body.position.y < 0.15:
 		return
 	if not _ray(body, body.position, Vector3.DOWN * 0.55).is_empty():
 		return
@@ -76,7 +77,7 @@ func _ray(body: CharacterBody3D, origin: Vector3, offset: Vector3) -> Dictionary
 
 func _wall(body: CharacterBody3D, direction: Vector3, height: float, reach: float) -> Dictionary:
 	var hit := _ray(body, body.position + Vector3.UP * height, direction * reach)
-	if hit.is_empty() or absf(hit.normal.y) > 0.38:
+	if hit.is_empty() or absf(hit.normal.y) > 0.63:
 		return {}
 	return hit
 

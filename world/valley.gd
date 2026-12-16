@@ -1,8 +1,9 @@
 extends RefCounted
 
-const EXTENT := 250
+const Atlas := preload("res://world/atlas.gd")
+const EXTENT := 400
 const STEP := 2
-const WIDTH := 251
+const WIDTH := 2 * EXTENT / STEP + 1
 const TILE := 25
 const BRIDGE_Z := -80.0
 const WEST_FORD := -162.0
@@ -15,8 +16,12 @@ const ISLET := Vector2(-78, -82)
 const DOCK := Vector2(-46, -52)
 const POND := Vector2(102, 98)
 
+var tiles := {}
+var bodies := {}
+var center := Vector2i.MAX
+var ground := ShaderMaterial.new()
 var heights := PackedFloat32Array()
-var shade := Image.create(512, 512, false, Image.FORMAT_L8)
+var shade := Image.create(800, 800, false, Image.FORMAT_L8)
 var noise := FastNoiseLite.new()
 
 func _init() -> void:
@@ -30,6 +35,7 @@ func _init() -> void:
 		for col in WIDTH:
 			var x := col * STEP - EXTENT
 			heights[row * WIDTH + col] = _elevation(x, z)
+	_shape_sites()
 
 func river(x: float) -> float:
 	return BRIDGE_Z + smoothstep(8, 60, absf(x)) * (18 * sin(x * 0.034) + 8 * sin(x * 0.071))
@@ -39,6 +45,9 @@ func trail(z: float) -> float:
 		return 60.0 * smoothstep(0, 44, -z - 96)
 	return 7.0 * sin(z * 0.083) * smoothstep(-63, -32, z) * smoothstep(4, 26, absf(z))
 
+func snow_trail(z: float) -> float:
+	return 26 + 17 * sin((z + 318) * 0.072)
+
 func path_distance(x: float, z: float) -> float:
 	var main := absf(x - trail(z))
 	var loop := ring_distance(x, z)
@@ -46,7 +55,12 @@ func path_distance(x: float, z: float) -> float:
 	var point := Vector2(x, z)
 	var approach := point.distance_to(Vector2(clampf(x, DOCK.x, -10), -43))
 	var pier := point.distance_to(Vector2(DOCK.x, clampf(z, DOCK.y, -43)))
-	return minf(minf(main, loop), minf(fork, minf(approach, pier)))
+	var road := minf(minf(main, loop), minf(fork, minf(approach, pier)))
+	if x > 190:
+		road = minf(road, absf(x - 241 - 12 * sin(z * 0.057)) + 0.65)
+	if z < -215:
+		road = minf(road, absf(x - snow_trail(z)) + 0.5)
+	return road
 
 func ring_distance(x: float, z: float) -> float:
 	return absf(Vector2(x * 0.93, z - 8 - ring_offset(x, z)).length() - 165.0)
@@ -84,7 +98,82 @@ func _elevation(x: float, z: float) -> float:
 	height = lerpf(-2.5, height, smoothstep(19, 52, p.distance_to(POND)))
 	if p.distance_to(LAKE) < 62:
 		height = _lake_basin(p, height, n)
-	return lerpf(height, -5, smoothstep(219, EXTENT, maxf(absf(x), absf(z))))
+	# The playable northern ridge replaces the skyline mesh.
+	var ridge := smoothstep(198, 295, -z)
+	var crest := 55 + 31 * sin(x * 0.041) + 20 * cos(x * 0.075 + z * 0.049)
+	var crags := absf(noise.get_noise_2d(x * 2.4, z * 2.4))
+	height += ridge * (crest * 0.77 + 18 * n - 15 * crags)
+	height = lerpf(height, 122 - 0.97 * p.distance_to(Atlas.SUMMIT) + n * 9,
+		1 - smoothstep(20, 85, p.distance_to(Atlas.SUMMIT)))
+	height = minf(height,111) if p.distance_to(Atlas.SUMMIT) > 15 else height
+	var east := smoothstep(183, 254, x)
+	height += east * (36 + 22 * sin(z * 0.039) + 29 * n)
+	var ravine := absf(x - 278 - 8 * sin((z - 20) * 0.065))
+	height = lerpf(height, 4 + n * 6, (1 - smoothstep(6, 16, ravine)) * (1 - smoothstep(45, 94, absf(z - 20))))
+	height = maxf(height, 3.0) if z < -205 else height
+	height = minf(113.0,height) if x > 182 else height
+	if z < -197 and z >= -318:
+		var spine := snow_trail(z)
+		var grade := lerpf(31.0,123.0,clampf((-z-197)/111.0,0,1))
+		var weight := smoothstep(197,214,-z) * (1.0-smoothstep(6,19,absf(x-spine)))
+		height = lerpf(height,grade,weight)
+	var shore := z + sin(x * 0.039) * 6 + n * 9
+	height = lerpf(height, 1.4, smoothstep(184, 231, shore))
+	height = lerpf(height, -9, smoothstep(243, 288, shore))
+	for island: Vector2 in Atlas.ISLANDS:
+		height = lerpf(6 + 4 * n, height, smoothstep(5, 33, p.distance_to(island)))
+	return lerpf(height, -10, smoothstep(348, 396, maxf(absf(x), absf(z))))
+
+func _shape_sites() -> void:
+	for p: Vector2 in Atlas.VIEWS:
+		if p != Vector2.ZERO:
+			_level(p,height_at(p.x,p.y),5,9)
+	for p: Vector2 in Atlas.HOUSES:
+		_level(p, maxf(height_at(p.x, p.y), 2), 6, 11)
+	for p: Vector2 in Atlas.TEMPLES:
+		_level(p, maxf(height_at(p.x, p.y), 3), 9, 16)
+	_level(Atlas.TREE, 13, 7, 18)
+	_level(Vector2(58,85),height_at(58,85),6,12)
+	_level(Vector2(-72,82),-2.2,7,24)
+	_level(Atlas.LIGHTHOUSE, 5, 7, 16)
+	_level(Atlas.FROZEN, 64, 18, 32)
+	_level(Atlas.SUMMIT, 123, 5, 12)
+	for x in [261, 297]:
+		_level(Vector2(x, 20), 64, 5, 10)
+	for p: Vector2 in Atlas.FALLS.slice(1):
+		var level := maxf(height_at(p.x, p.y+4), 2)
+		_level(p, level, 7, 15)
+		_level(p + Vector2(0, -7), level + 9, 4, 6)
+	_level(Vector2(-139,-282),65,7,13)
+	_level(Vector2(-139,-289),81,4,7)
+	for i in Atlas.CAVES.size():
+		var mouth: Vector2 = Atlas.CAVES[i]
+		var entrance := maxf(1.0, height_at(mouth.x, mouth.y))
+		if i == 3:
+			entrance = -1.6
+		var depth := 17 if i < 8 else 9
+		for step in range(depth, -1, -1):
+			var center := mouth - Vector2(0, step)
+			var floor_y := lerpf(entrance, maxf(1, entrance - 6), smoothstep(0, 13, step))
+			_level(center, floor_y, 4, 6 if i == 3 else 9)
+		if i != 3:
+			_level(mouth + Vector2(0, 3), entrance, 4, 9)
+
+	var vault_level := height_at(Atlas.VAULT.x,122)
+	for x in range(-254,-228,4):
+		for z in range(105,121,4):
+			_level(Vector2(x,z),vault_level,5,9)
+	_level(Vector2(62,-197),height_at(62,-195),5,11)
+
+func _level(p: Vector2, level: float, radius: int, reach: int) -> void:
+	var col := roundi((p.x + EXTENT) / STEP)
+	var row := roundi((p.y + EXTENT) / STEP)
+	var span := ceili(float(reach) / STEP)
+	for j in range(row - span, row + span + 1):
+		for i in range(col - span, col + span + 1):
+			var distance := p.distance_to(Vector2(i * STEP - EXTENT, j * STEP - EXTENT))
+			var index := j * WIDTH + i
+			heights[index] = lerpf(level, heights[index], smoothstep(radius, reach, distance))
 
 func _lake_basin(p: Vector2, height: float, variation: float) -> float:
 	var distance := ((p - LAKE) * Vector2(0.84, 1)).length() + variation * 3
@@ -117,18 +206,17 @@ func height_at(x: float, z: float) -> float:
 	return heights[a + WIDTH + 1] * (u + v - 1) + heights[a + 1] * (1 - v) + heights[a + WIDTH] * (1 - u)
 
 func shade_ground(center: Vector3, radius: float) -> void:
-	var origin := (Vector2(center.x, center.z) / 500.0 + Vector2.ONE * 0.5) * 512
+	var origin := (Vector2(center.x, center.z) / 800.0 + Vector2.ONE * 0.5) * 800
 	var width := ceili(radius)
 	for y in range(int(origin.y) - width, int(origin.y) + width + 1):
 		for x in range(int(origin.x) - width, int(origin.x) + width + 1):
-			if x < 0 or x >= 512 or y < 0 or y >= 512:
+			if x < 0 or x >= 800 or y < 0 or y >= 800:
 				continue
 			var value := smoothstep(0.0, radius, origin.distance_to(Vector2(x + 0.5, y + 0.5)))
 			if value < shade.get_pixel(x, y).r:
 				shade.set_pixel(x, y, Color(value, value, value))
 
 func build(parent: Node3D) -> void:
-	var ground := ShaderMaterial.new()
 	ground.shader = preload("res://world/ground.gdshader")
 	ground.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	ground.set_shader_parameter("terrain", preload("res://assets/nature/terrain.png"))
@@ -158,4 +246,29 @@ func _tile(parent: Node3D, material: Material, col: int, row: int) -> void:
 	tile.mesh = mesh.commit()
 	tile.material_override = material
 	parent.add_child(tile)
-	tile.create_trimesh_collision()
+	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tiles[Vector2i(col / TILE, row / TILE)] = tile
+
+# Keep the distant silhouette, stream only the walkable collision neighbourhood.
+func stream(at: Vector3) -> void:
+	var key := Vector2i(floori((at.x + EXTENT) / (STEP*TILE)),floori((at.z + EXTENT) / (STEP*TILE)))
+	if key == center:
+		return
+	center = key
+	for cell: Vector2i in bodies.keys():
+		var offset := (cell-key).abs()
+		if maxi(offset.x,offset.y)>2:
+			bodies[cell].queue_free()
+			bodies.erase(cell)
+	for j in range(-1,2):
+		for i in range(-1,2):
+			var cell := key+Vector2i(i,j)
+			if not tiles.has(cell) or bodies.has(cell):
+				continue
+			var tile: MeshInstance3D = tiles[cell]
+			var body := StaticBody3D.new()
+			var collision := CollisionShape3D.new()
+			collision.shape = tile.mesh.create_trimesh_shape()
+			body.add_child(collision)
+			tile.add_child(body)
+			bodies[cell] = body
