@@ -12,9 +12,11 @@ const FORT := Vector2(60, -154)
 const POND := Vector2(102, 98)
 
 var heights := PackedFloat32Array()
+var shade := Image.create(512, 512, false, Image.FORMAT_L8)
 var noise := FastNoiseLite.new()
 
 func _init() -> void:
+	shade.fill(Color.WHITE)
 	noise.seed = 1415
 	noise.frequency = 0.012
 	noise.fractal_octaves = 3
@@ -87,9 +89,23 @@ func height_at(x: float, z: float) -> float:
 		return heights[a] * (1 - u - v) + heights[a + 1] * u + heights[a + WIDTH] * v
 	return heights[a + WIDTH + 1] * (u + v - 1) + heights[a + 1] * (1 - v) + heights[a + WIDTH] * (1 - u)
 
+func shade_ground(center: Vector3, radius: float) -> void:
+	var origin := (Vector2(center.x, center.z) / 500.0 + Vector2.ONE * 0.5) * 512
+	var width := ceili(radius)
+	for y in range(int(origin.y) - width, int(origin.y) + width + 1):
+		for x in range(int(origin.x) - width, int(origin.x) + width + 1):
+			if x < 0 or x >= 512 or y < 0 or y >= 512:
+				continue
+			var value := smoothstep(0.0, radius, origin.distance_to(Vector2(x + 0.5, y + 0.5)))
+			if value < shade.get_pixel(x, y).r:
+				shade.set_pixel(x, y, Color(value, value, value))
+
 func build(parent: Node3D) -> void:
 	var ground := ShaderMaterial.new()
 	ground.shader = preload("res://world/ground.gdshader")
+	ground.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
+	ground.set_shader_parameter("terrain", preload("res://assets/nature/terrain.png"))
+	ground.set_shader_parameter("shade", ImageTexture.create_from_image(shade))
 	for z in range(0, WIDTH - 1, TILE):
 		for x in range(0, WIDTH - 1, TILE):
 			_tile(parent, ground, x, z)

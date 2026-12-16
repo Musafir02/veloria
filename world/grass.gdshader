@@ -1,18 +1,25 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_disabled, world_vertex_coords;
+
+uniform vec3 explorer;
 varying vec3 tint;
 
 void vertex() {
-	vec3 p = MODEL_MATRIX[3].xyz;
-	float fade = 1.0 - smoothstep(24.0, 41.0, distance(p.xz, CAMERA_POSITION_WORLD.xz));
-	float wind = sin(p.x * 0.72 + p.z * 0.45 + TIME * 2.2) + 0.4 * cos(p.z * 1.78 + TIME * 3.4);
-	VERTEX.x += 0.14 * wind * UV.y;
-	VERTEX.y *= fade;
-	NORMAL = vec3(0.0, 1.0, 0.0);
-	tint = COLOR.rgb * mix(0.52, 1.26, UV.y);
+	vec3 center = MODEL_MATRIX[3].xyz;
+	vec2 d = center.xz - CAMERA_POSITION_WORLD.xz;
+	float fade = 1.0 - smoothstep(380.0, 1030.0, dot(d, d));
+	vec2 offset = center.xz - explorer.xz;
+	float bend = max(0.0,1.0 - dot(offset,offset) * 0.87) * step(abs(center.y - explorer.y), 1.15);
+	float wind = sin(dot(center.xz,vec2(0.79,0.37)) - TIME * 2.3) + 0.46 * sin(center.z * 1.47 - TIME * 3.02);
+	VERTEX.xz += (vec2(0.092,0.036) * wind + offset * bend * 0.75) * UV.y * fade;
+	VERTEX.y = center.y + (VERTEX.y - center.y) * fade * (1.0 - bend * 0.64);
+	NORMAL = vec3(0.0,1.0,0.0);
+	tint = COLOR.rgb * mix(vec3(0.45,0.62,0.56),vec3(1.23,1.15,0.92),UV.y);
+	if (UV.x < -0.5) { tint = vec3(0.08,0.28,0.025); }
+	if (UV.x > 0.5) { tint = COLOR.rgb * 0.87; }
 }
 
 void fragment() {
 	ALBEDO = tint;
-	NORMAL = normalize(VIEW_MATRIX[1].xyz);
+	NORMAL = VIEW_MATRIX[1].xyz;
 }

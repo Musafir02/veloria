@@ -3,8 +3,27 @@ extends Node3D
 const Valley := preload("res://world/valley.gd")
 const Pieces := preload("res://world/pieces.gd")
 var rng := RandomNumberGenerator.new()
+var canopy := SphereMesh.new()
+var fringe := QuadMesh.new()
+var bark := ShaderMaterial.new()
+var terrain: Valley
+
+func _foliage(cards: bool) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://world/leaves.gdshader")
+	mat.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
+	mat.set_shader_parameter("leaves", preload("res://assets/nature/leaves.png"))
+	mat.set_shader_parameter("fringe", cards)
+	return mat
 
 func build(land: Valley) -> void:
+	terrain = land
+	canopy.radial_segments = 6
+	canopy.rings = 2
+	canopy.material = _foliage(false)
+	fringe.material = _foliage(true)
+	bark.shader = preload("res://world/bark.gdshader")
+	bark.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	rng.seed = 250
 	for row in range(-2, 3):
 		for col in range(-2, 3):
@@ -13,6 +32,7 @@ func build(land: Valley) -> void:
 			grove.blob.radial_segments = 6
 			grove.blob.rings = 2
 			grove.tube.radial_segments = 6
+			grove.tube.material = bark
 			if col == 0 and row == 0:
 				_tree(grove, Vector3(-7, land.height_at(-7, -3), -3), 7.5, false)
 				_tree(grove, Vector3(10, land.height_at(10, -6), -6), 5, true)
@@ -32,27 +52,39 @@ func build(land: Valley) -> void:
 				var point := Vector3(x, h, z)
 				if i % 5 == 0:
 					var width := rng.randf_range(1, 3)
-					grove.pillar(point, width * 0.44, width * 0.86, Color("758079"))
+					terrain.shade_ground(point, width)
+					grove.barrier(point, Vector3(1.0, 0.9, 1.0) * width)
 					grove.put(grove.blob, point, Vector3(1.4, 1.18, 1.17) * width, Color("959883"))
 				elif land.noise.get_noise_2d(x * 1.9, z * 1.9) > -0.11:
 					_tree(grove, point, rng.randf_range(3.1, 7.6), rng.randf() < 0.14)
-			grove.finish(275)
+			grove.finish(275, true, fringe)
 
 func _tree(grove: Pieces, base: Vector3, h: float, gold: bool) -> void:
-	var bark := Color("69402a")
-	grove.pillar(base + Vector3.UP * h * 0.35, 0.065 * h, h * 1.14, bark)
-	var tint := Color("d38022") if gold else Color("287148")
+	terrain.shade_ground(base, h * 0.92)
+	var wood := Color("71422c")
+	var trunk := Vector3.UP * h * 0.37
+	grove.pillar(base + trunk, 0.061 * h, h * 1.08, wood)
+	var low := Color("ba5516") if gold else Color("125f4c")
+	var high := Color("ffcb37") if gold else Color("9acc39")
+	var spread := 0.87 + 0.22 * sin(base.x)
 	for i in 6:
 		var angle := i * 2.4 + h
 		var radial := Vector3(cos(angle), 0, sin(angle))
-		var offset := radial * 0.36 + Vector3.UP * (0.82 + 0.06 * i)
+		var offset := radial * 0.38 * spread + Vector3.UP * (0.77 + 0.078 * i)
 		if i == 5:
-			offset = Vector3.UP * 1.29
+			offset = Vector3.UP * 1.24
 		var top := base + offset * h
-		var branch := base + Vector3.UP * h * 0.47
-		if i < 3:
-			grove.put(grove.tube, (branch + top) / 2, Vector3(0.068, 0.65, 0.068) * h, bark, Basis(Quaternion(Vector3.UP, (top - branch).normalized())))
-		var color := tint.lerp(Color("ffcb45") if gold else Color("9cce3d"), i * 0.165)
-		grove.put(grove.blob, top, Vector3(0.94, 0.68, 0.87) * h, color)
-		if i == 2 or i == 4:
-			grove.put(grove.blob, top + (0.24 * radial + Vector3.UP * 0.14) * h, Vector3(0.59, 0.43, 0.5) * h, color.lightened(0.06))
+		var limb := top - base - trunk
+		if i < 4:
+			var axis := Basis(Quaternion(Vector3.UP, limb.normalized()))
+			grove.put(grove.tube, base + trunk + limb * 0.5, Vector3(0.063 * h, limb.length(), 0.063 * h), wood, axis)
+		var tint := low.lerp(high, 0.12 + i * 0.159)
+		var axes := Basis(Vector3.UP, angle) * Basis(Vector3.FORWARD, 0.22 * sin(angle))
+		grove.put(canopy, top, Vector3(0.97 * spread, 0.56, 0.82) * h, tint, axes)
+		for j in 7:
+			var a := j * 2.4 + angle
+			var side := Vector3(cos(a), 0, sin(a))
+			var up := 0.18 * sin(j * 7.4)
+			var center := top + (side * 0.342 * spread + Vector3.UP * up) * h
+			var facing := Basis.looking_at(-side - Vector3.UP * (0.44 + up), Vector3.UP)
+			grove.put(fringe, center, Vector3(0.54, 0.41, 1) * h, tint.lightened(0.04), facing)

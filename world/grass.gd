@@ -1,9 +1,9 @@
 extends Node3D
 
 const Valley := preload("res://world/valley.gd")
-const TILE := 20
+const TILE := 16
 const RADIUS := 2
-const COUNT := 730
+const COUNT := 1030
 const FLOWERS := [Color("fffbcf"), Color("ffb224"), Color("b599ff")]
 
 var land: Valley
@@ -14,10 +14,12 @@ var center := Vector2i.MAX
 var tuft: Mesh
 var bloom: Mesh
 var rng := RandomNumberGenerator.new()
+var grass_material := ShaderMaterial.new()
 
 func build(terrain: Valley, target: Node3D) -> void:
 	land = terrain
 	hero = target
+	grass_material.shader = preload("res://world/grass.gdshader")
 	tuft = _clump(false)
 	bloom = _clump(true)
 	_refresh()
@@ -25,6 +27,7 @@ func build(terrain: Valley, target: Node3D) -> void:
 		_fill(pending.pop_front())
 
 func _process(_delta: float) -> void:
+	grass_material.set_shader_parameter("explorer", hero.global_position)
 	_refresh()
 	if not pending.is_empty():
 		_fill(pending.pop_front())
@@ -50,23 +53,29 @@ func _refresh() -> void:
 func _clump(flower: bool) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 5:
-		var angle := TAU * i / 5
+	var count := 5 if flower else 7
+	for i in count:
+		var angle := TAU * i / count
 		var side := Vector3(cos(angle), 0, sin(angle))
 		var across := side.cross(Vector3.UP)
-		var root := side * 0.17
-		var tip := side * 0.36 + Vector3.UP * (0.32 + 0.09 * sin(i * 7.0))
-		var half := 0.064
+		var root := side * (0.085 + 0.054 * sin(i * 2.9))
+		var tip := side * (0.21 + 0.08 * cos(i * 7.0)) + Vector3.UP * (0.39 + 0.14 * sin(i * 4.0))
+		var half := 0.046
 		if flower:
-			root = Vector3.UP * 0.32
-			tip = root + side * 0.12 + Vector3.UP * 0.075
-			half = 0.05
+			var hub := Vector3.UP * 0.45
+			var edge := hub + side * 0.078 + Vector3.UP * 0.036
+			for petal: Vector3 in [hub, edge - across * 0.034, edge + across * 0.034]:
+				st.set_uv(Vector2(1, 1))
+				st.add_vertex(petal)
+			continue
 		for point: Vector3 in [root - across * half, root + across * half, tip]:
-			st.set_uv(Vector2(0, 1 if point == tip or flower else 0))
+			st.set_uv(Vector2(0, 1 if point == tip else 0))
 			st.add_vertex(point)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://world/grass.gdshader")
-	st.set_material(mat)
+	if flower:
+		for stem: Vector3 in [Vector3(-0.012,0,0), Vector3(0.012,0,0), Vector3.UP * 0.45]:
+			st.set_uv(Vector2(-1, stem.y / 0.45))
+			st.add_vertex(stem)
+	st.set_material(grass_material)
 	return st.commit()
 
 func _batch(parent: Node3D, mesh: Mesh, count: int) -> MultiMesh:
@@ -104,11 +113,12 @@ func _fill(cell: Vector2i) -> void:
 		if Vector2(p.x, p.z).distance_to(land.FORT) < 14:
 			continue
 		var n := land.noise.get_noise_2d(p.x * 9, p.z * 9)
-		var s := rng.randf_range(0.56, 1.35) + n * 0.35
+		var s := rng.randf_range(0.64, 1.3) + n * 0.39
 		offset.y = y - 0.04
 		var pose := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), offset)
 		blades.set_instance_transform(total, pose)
-		blades.set_instance_color(total, Color("589529").lerp(Color("c8dc49"), clampf(0.45 + n * 0.6 + rng.randf_range(-0.18, 0.18), 0, 1)).srgb_to_linear())
+		var tone := clampf(0.44 + n * 0.78 + rng.randf_range(-0.16, 0.16), 0, 1)
+		blades.set_instance_color(total, Color("308856").lerp(Color("c3df41"), tone).srgb_to_linear())
 		total += 1
 		if n > 0.31 and flowers < petals.instance_count:
 			petals.set_instance_transform(flowers, pose)

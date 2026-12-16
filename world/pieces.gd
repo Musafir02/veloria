@@ -51,7 +51,7 @@ func _collide(point: Vector3, shape: Shape3D, axes: Basis) -> void:
 	collider.transform = Transform3D(axes, point)
 	solids.add_child(collider)
 
-func finish(distance := 0.0, shadows := true) -> void:
+func finish(distance := 0.0, shadows := true, detail: Mesh = null) -> void:
 	for mesh: Mesh in groups:
 		var items: Array = groups[mesh]
 		var batch := MultiMesh.new()
@@ -64,8 +64,8 @@ func finish(distance := 0.0, shadows := true) -> void:
 			batch.set_instance_color(i, items[i][1])
 		var model := MultiMeshInstance3D.new()
 		model.multimesh = batch
-		if not shadows:
+		if not shadows or mesh == detail:
 			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		model.visibility_range_end = distance
+		model.visibility_range_end = 112.0 if mesh == detail else distance
 		add_child(model)
 	groups.clear()

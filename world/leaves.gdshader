@@ -1,0 +1,27 @@
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, world_vertex_coords;
+uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
+uniform sampler2D leaves : filter_linear_mipmap, repeat_disable;
+uniform bool fringe = false;
+varying vec3 color;
+varying vec2 coords;
+
+void vertex() {
+	float breeze = sin(VERTEX.x * 0.63 + VERTEX.z * 0.38 - 2.3 * TIME);
+	VERTEX.xz += vec2(0.12,0.05) * breeze * (fringe ? 1.0 : 0.48);
+	coords = vec2(VERTEX.x + VERTEX.z * 0.57, VERTEX.y - VERTEX.z * 0.41) * 0.26;
+	float top = clamp(NORMAL.y * 0.5 + 0.5,0.0,1.0);
+	NORMAL = normalize(NORMAL * 0.42 + vec3(0.0,0.85,0.0));
+	color = COLOR.rgb * mix(vec3(0.44,0.64,0.76),vec3(1.28,1.12,0.92),top);
+}
+
+void fragment() {
+	vec2 value = texture(brush,coords).rg;
+	float lighting = 0.64 + 0.24 * value.r + 0.125 * floor(value.g * 4.0);
+	if (fringe) {
+		vec4 leaf = texture(leaves,UV);
+		if (leaf.a < 0.46) { discard; }
+		lighting *= 0.45 + 0.83 * leaf.r;
+	}
+	ALBEDO = color * lighting;
+}
