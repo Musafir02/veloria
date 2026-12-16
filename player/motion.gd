@@ -1,5 +1,7 @@
 extends Node3D
 
+const Poses := preload("res://player/poses.gd")
+const Glider := preload("res://player/glider.gd")
 const CLIPS := {
 	"idle": preload("res://assets/hero/Idle.fbx"),
 	"walk": preload("res://assets/hero/Start Walking (1).fbx"),
@@ -10,6 +12,7 @@ const CLIPS := {
 }
 const STRIDE_SPEED := {"walk": 1.0, "run": 4.75, "sprint": 5.66}
 
+var glider := Glider.new()
 var animator: AnimationPlayer
 var state := ""
 
@@ -26,9 +29,9 @@ func _ready() -> void:
 		library.add_animation(action, clip)
 		source.free()
 	var skeleton: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
-	var swim := preload("res://player/swim.gd")
-	library.add_animation("swim", swim.clip(skeleton, library.get_animation("idle"), true))
-	library.add_animation("tread", swim.clip(skeleton, library.get_animation("idle"), false))
+	for action: String in Poses.DURATIONS:
+		library.add_animation(action, Poses.clip(skeleton, library.get_animation("idle"), action))
+	add_child(glider)
 	animator.add_animation_library("motion", library)
 	update_pose(0.0, 0.0, true)
 
@@ -56,9 +59,12 @@ func _prepare(clip: Animation, action: String) -> void:
 	if action != "jump":
 		clip.loop_mode = Animation.LOOP_LINEAR
 
-func update_pose(speed: float, lift: float, grounded: bool, swimming := false) -> void:
+func update_pose(speed: float, lift: float, grounded: bool, swimming := false, traversal := "") -> void:
 	var next := "idle"
-	if swimming:
+	glider.visible = traversal == "glide"
+	if traversal != "":
+		next = "sprint" if traversal == "wall_run" else traversal
+	elif swimming:
 		next = "swim" if speed > 0.1 else "tread"
 	elif not grounded:
 		next = "jump" if lift > 0.0 else "fall"

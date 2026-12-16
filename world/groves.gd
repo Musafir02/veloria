@@ -43,6 +43,8 @@ func build(land: Valley) -> void:
 				var z := row * 100 + rng.randf_range(-50, 50)
 				var p := Vector2(x, z)
 				var h := land.height_at(x, z)
+				if x > 6 and x < 22 and z > -16 and z < 7:
+					continue
 				if p.distance_to(land.ISLET) < 10 or p.distance_to(land.DOCK) < 5:
 					continue
 				if absf(x - land.FALLS.x) < 12 and absf(z - land.FALLS.y) < 10:

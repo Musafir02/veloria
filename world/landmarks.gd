@@ -13,6 +13,7 @@ var sails := Pieces.new()
 func build(land: Valley) -> void:
 	var site := Pieces.new()
 	add_child(site)
+	_ridge_wall(site)
 	_bridge(site, land.BRIDGE_Z)
 	_dock(site, land.DOCK)
 	_fort(site, Vector3(land.FORT.x, 31, land.FORT.y))
@@ -36,6 +37,26 @@ func build(land: Valley) -> void:
 
 func _process(delta: float) -> void:
 	sails.rotate_z(-0.39 * delta)
+
+func _ridge_wall(site: Pieces) -> void:
+	# A clear run along the west face leads to a launch above the lake trail.
+	site.barrier(Vector3(17, 21, -5), Vector3(3.8, 14, 17))
+	for row in 7:
+		for col in 6:
+			var point := Vector3(17, 15 + row * 2, 2.08 - col * 2.83)
+			site.box(point, Vector3(3.8, 1.97, 2.81), STONE.lerp(EDGE, 0.16 + 0.09 * sin(row * 8 + col)))
+	site.box(Vector3(17, 27.8, -5), Vector3(3.86, 0.4, 17.04), EDGE)
+	for z in [1.8, -5, -11.8]:
+		site.box(Vector3(15.075, 26.5, z), Vector3(0.05, 2.8, 1.16), CLOTH)
+		site.put(site.cube, Vector3(15.04, 26, z), Vector3(0.04, 0.58, 0.58), Color("ffcf62"), Basis(Vector3.RIGHT, PI / 4))
+	for side: int in [-1, 1]:
+		var post := Vector3(17 + side * 1.7, 28, -12.8)
+		site.pillar(post + Vector3.UP, 0.095, 2.2, OAK)
+		site.box(post + Vector3(0, 1.6, -0.58), Vector3(0.05, 0.82, 1.14), CLOTH)
+		site.put(site.blob, post + Vector3.UP * 2.16, Vector3.ONE * 0.28, Color("ffcf62"))
+	var hurdle := Vector3(9, 22.44, 0.75)
+	site.box(hurdle, Vector3(0.7, 1.4, 2.9), STONE, true)
+	site.box(hurdle + Vector3.UP * 0.79, Vector3(0.76, 0.18, 3.0), EDGE, true)
 
 func _dock(site: Pieces, shore: Vector2) -> void:
 	var center := Vector3(shore.x, 0.82, shore.y - 6)

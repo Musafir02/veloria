@@ -45,6 +45,9 @@ func _layout() -> void:
 func direction() -> Vector2:
 	return stick if move_id >= 0 else Input.get_vector("west", "east", "north", "south")
 
+func jump_held() -> bool:
+	return jump_id >= 0 or Input.is_action_pressed("leap")
+
 func walking() -> bool:
 	return Input.is_action_pressed("walk")
 

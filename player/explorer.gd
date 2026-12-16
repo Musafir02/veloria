@@ -12,6 +12,7 @@ const GRAVITY := 21.0
 @onready var pivot: Node3D = $Pivot
 @onready var arm: SpringArm3D = $Pivot/Arm
 
+var traversal := preload("res://player/traversal.gd").new()
 var swimming := false
 var burst := 0.0
 var spawn := Vector3.ZERO
@@ -32,6 +33,7 @@ func queue_jump() -> void:
 
 func _physics_process(delta: float) -> void:
 	if global_position.y < -4:
+		traversal.reset()
 		global_position = spawn
 		velocity = Vector3.ZERO
 	# Hysteresis keeps contact with a gently sloping bank from toggling states.
@@ -54,9 +56,8 @@ func _physics_process(delta: float) -> void:
 	flat = flat.move_toward(direction * speed, (30.0 if is_on_floor() else 12.0) * delta)
 	velocity.x = flat.x
 	velocity.z = flat.z
-	if not direction.is_zero_approx():
-		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(direction.x, direction.z), 1.0 - exp(-18.0 * delta))
 	if swimming:
+		traversal.reset()
 		grace = 0.0
 		jump_buffer = 0.0
 		velocity.y = clampf((FLOAT_Y - position.y) * 9.0, -2.0, 4.0)
@@ -69,11 +70,28 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	burst = maxf(0.0, burst - delta) if swimming else 0.0
 	jump_buffer = maxf(0.0, jump_buffer - delta)
+	var facing := direction
+	if not swimming:
+		traversal.steer(self, direction, -pivot.basis.z, controls.jump_held(), speed >= RUN, delta)
+		facing = traversal.facing
+		if traversal.action != "":
+			grace = 0.0
+			jump_buffer = 0.0
+	if not facing.is_zero_approx():
+		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-18.0 * delta))
+	var lean := 1.0 - exp(-12.0 * delta)
+	visual.rotation.z = lerpf(visual.rotation.z, traversal.bank, lean)
+	# Bring the runner's feet to the wall while keeping the capsule upright.
+	var foot_offset := -traversal.facing.cross(Vector3.UP) * signf(traversal.bank) * 0.24
+	var offset := foot_offset if traversal.action == "wall_run" else Vector3.ZERO
+	visual.position = visual.position.lerp(offset, lean)
 	move_and_slide()
+	if is_on_floor() and traversal.action != "vault":
+		traversal.reset()
 	# Keep swimmers inside the terrain and the orbit camera above the waterline.
 	var limit := Valley.EXTENT - 1.0
 	position.x = clampf(position.x, -limit, limit)
 	position.z = clampf(position.z, -limit, limit)
 	var clearance := (pivot.global_position.y - 0.28) / arm.spring_length
 	arm.rotation.x = minf(arm.rotation.x, asin(clampf(clearance, -1.0, 1.0)))
-	visual.update_pose(Vector2(velocity.x, velocity.z).length(), velocity.y, is_on_floor(), swimming)
+	visual.update_pose(Vector2(velocity.x, velocity.z).length(), velocity.y, is_on_floor(), swimming, traversal.action)

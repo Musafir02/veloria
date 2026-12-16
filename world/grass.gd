@@ -108,6 +108,8 @@ func _fill(cell: Vector2i) -> void:
 			continue
 		if absf(land.height_at(p.x + 1, p.z) - y) > 0.62 or absf(land.height_at(p.x, p.z + 1) - y) > 0.62:
 			continue
+		if absf(p.x - 17) < 2.1 and absf(p.z + 5) < 8.7:
+			continue
 		if absf(p.x) < 2.95 and absf(p.z - land.BRIDGE_Z) < 14.4:
 			continue
 		if Vector2(p.x, p.z).distance_to(land.FORT) < 14:
