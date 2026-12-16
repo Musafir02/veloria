@@ -1,0 +1,68 @@
+extends Node3D
+
+const CLIPS := {
+	"idle": preload("res://assets/hero/Idle.fbx"),
+	"walk": preload("res://assets/hero/Start Walking (1).fbx"),
+	"run": preload("res://assets/hero/Running.fbx"),
+	"sprint": preload("res://assets/hero/Fast Run.fbx"),
+	"jump": preload("res://assets/hero/Jumping Up.fbx"),
+	"fall": preload("res://assets/hero/Falling.fbx")
+}
+const STRIDE_SPEED := {"walk": 1.0, "run": 4.75, "sprint": 5.66}
+
+var animator: AnimationPlayer
+var state := ""
+
+func _ready() -> void:
+	var body: Node3D = CLIPS.idle.instantiate()
+	add_child(body)
+	animator = body.get_node("AnimationPlayer")
+	var library := AnimationLibrary.new()
+	for action: String in CLIPS:
+		var source: Node = CLIPS[action].instantiate()
+		var player: AnimationPlayer = source.get_node("AnimationPlayer")
+		var clip: Animation = player.get_animation("mixamo_com").duplicate()
+		_prepare(clip, action)
+		library.add_animation(action, clip)
+		source.free()
+	animator.add_animation_library("motion", library)
+	update_pose(0.0, 0.0, true)
+
+func _prepare(clip: Animation, action: String) -> void:
+	var start := 1.6 if action == "walk" else 0.0
+	if action == "jump":
+		start = 0.5
+	var end := clip.length
+	for track in clip.get_track_count():
+		var hips := clip.track_get_type(track) == Animation.TYPE_POSITION_3D and str(clip.track_get_path(track)).ends_with(":mixamorig_Hips")
+		for key in range(clip.track_get_key_count(track) - 1, -1, -1):
+			var time := clip.track_get_key_time(track, key)
+			if time < start - 0.0001:
+				clip.track_remove_key(track, key)
+			elif hips:
+				var pos: Vector3 = clip.track_get_key_value(track, key)
+				pos.z = 0.0
+				if action == "jump":
+					pos.y = 0.97
+				clip.track_set_key_value(track, key, pos)
+		if start > 0.0:
+			for key in clip.track_get_key_count(track):
+				clip.track_set_key_time(track, key, maxf(0.0, clip.track_get_key_time(track, key) - start))
+	clip.length = end - start
+	if action != "jump":
+		clip.loop_mode = Animation.LOOP_LINEAR
+
+func update_pose(speed: float, lift: float, grounded: bool) -> void:
+	var next := "idle"
+	if not grounded:
+		next = "jump" if lift > 0.0 else "fall"
+	elif speed > 5.1:
+		next = "sprint"
+	elif speed > 2.0:
+		next = "run"
+	elif speed > 0.1:
+		next = "walk"
+	animator.speed_scale = clampf(speed / STRIDE_SPEED[next], 0.65, 1.6) if next in STRIDE_SPEED else 1.0
+	if next != state:
+		state = next
+		animator.play("motion/" + next, 0.12)
