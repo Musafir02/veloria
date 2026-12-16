@@ -25,6 +25,10 @@ func _ready() -> void:
 		_prepare(clip, action)
 		library.add_animation(action, clip)
 		source.free()
+	var skeleton: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
+	var swim := preload("res://player/swim.gd")
+	library.add_animation("swim", swim.clip(skeleton, library.get_animation("idle"), true))
+	library.add_animation("tread", swim.clip(skeleton, library.get_animation("idle"), false))
 	animator.add_animation_library("motion", library)
 	update_pose(0.0, 0.0, true)
 
@@ -52,9 +56,11 @@ func _prepare(clip: Animation, action: String) -> void:
 	if action != "jump":
 		clip.loop_mode = Animation.LOOP_LINEAR
 
-func update_pose(speed: float, lift: float, grounded: bool) -> void:
+func update_pose(speed: float, lift: float, grounded: bool, swimming := false) -> void:
 	var next := "idle"
-	if not grounded:
+	if swimming:
+		next = "swim" if speed > 0.1 else "tread"
+	elif not grounded:
 		next = "jump" if lift > 0.0 else "fall"
 	elif speed > 5.1:
 		next = "sprint"
@@ -63,6 +69,8 @@ func update_pose(speed: float, lift: float, grounded: bool) -> void:
 	elif speed > 0.1:
 		next = "walk"
 	animator.speed_scale = clampf(speed / STRIDE_SPEED[next], 0.65, 1.6) if next in STRIDE_SPEED else 1.0
+	if next == "swim":
+		animator.speed_scale = clampf(speed / 2.4, 0.85, 1.7)
 	if next != state:
 		state = next
 		animator.play("motion/" + next, 0.12)

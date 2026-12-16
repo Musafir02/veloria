@@ -14,6 +14,7 @@ func build(land: Valley) -> void:
 	var site := Pieces.new()
 	add_child(site)
 	_bridge(site, land.BRIDGE_Z)
+	_dock(site, land.DOCK)
 	_fort(site, Vector3(land.FORT.x, 31, land.FORT.y))
 	_mill(site, Vector3(land.MILL.x, 9, land.MILL.y))
 	for point in [Vector2(0, 38), Vector2(-165, 68), Vector2(60, -202), Vector2(168, -47)]:
@@ -36,6 +37,17 @@ func build(land: Valley) -> void:
 func _process(delta: float) -> void:
 	sails.rotate_z(-0.39 * delta)
 
+func _dock(site: Pieces, shore: Vector2) -> void:
+	var center := Vector3(shore.x, 0.82, shore.y - 6)
+	site.barrier(center, Vector3(3.6, 0.26, 12))
+	for i in 24:
+		site.box(center + Vector3(0, 0, i * 0.5 - 5.75), Vector3(3.6, 0.26, 0.48), OAK.lerp(Color("efa858"), 0.39 + 0.1 * sin(i * 4.0)))
+	for side in [-1, 1]:
+		for z in [-5.7, -2.0, 1.7, 5.4]:
+			var top := center + Vector3(side * 1.65, 0.52, z)
+			site.pillar(top - Vector3.UP * 4, 0.15, 8, OAK)
+			site.put(site.tube, top, Vector3(0.36, 0.16, 0.36), Color("f5cd83"))
+
 func _bridge(site: Pieces, z: float) -> void:
 	var center := Vector3(0, 1.0, z)
 	site.box(center, Vector3(5.6, 0.44, 28), OAK, true)
@@ -46,7 +58,7 @@ func _bridge(site: Pieces, z: float) -> void:
 		site.box(edge + Vector3.UP * 1.25, Vector3(0.23, 0.18, 28), OAK)
 		site.box(edge + Vector3.UP * 0.75, Vector3(0.16, 0.14, 28), OAK)
 		site.barrier(edge + Vector3.UP * 0.75, Vector3(0.16, 1.1, 28))
-		for i in range(-12, 13, 4):
+		for i in range(-10, 11, 4):
 			site.pillar(edge + Vector3(0, -0.4, i), 0.24, 4.1, OAK)
 			site.put(site.tube, edge + Vector3(0, 1.59, i), Vector3(0.52, 0.14, 0.52), Color("f6bd5c"))
 

@@ -33,6 +33,8 @@ func build(land: Valley) -> void:
 			grove.blob.rings = 2
 			grove.tube.radial_segments = 6
 			grove.tube.material = bark
+			if col == -1 and row == -1:
+				_tree(grove, Vector3(land.ISLET.x, 1.9, land.ISLET.y), 8.4, true)
 			if col == 0 and row == 0:
 				_tree(grove, Vector3(-7, land.height_at(-7, -3), -3), 7.5, false)
 				_tree(grove, Vector3(10, land.height_at(10, -6), -6), 5, true)
@@ -41,6 +43,10 @@ func build(land: Valley) -> void:
 				var z := row * 100 + rng.randf_range(-50, 50)
 				var p := Vector2(x, z)
 				var h := land.height_at(x, z)
+				if p.distance_to(land.ISLET) < 10 or p.distance_to(land.DOCK) < 5:
+					continue
+				if absf(x - land.FALLS.x) < 12 and absf(z - land.FALLS.y) < 10:
+					continue
 				if h < 1 or land.path_distance(x, z) < 4.8 or p.distance_to(land.MILL) < 10 or p.distance_to(land.FORT) < 22:
 					continue
 				if absf(land.height_at(x + 1, z) - h) > 0.55 or absf(land.height_at(x, z + 1) - h) > 0.55:

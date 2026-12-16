@@ -37,6 +37,13 @@ func _run() -> void:
 			quit(1)
 			return
 	print("PASS outer trail circuit")
+	hero.position = Vector3(0, scene.land.height_at(0, -40) + 0.1, -40)
+	hero.velocity = Vector3.ZERO
+	for target in [Vector2(-10, -43.6), Vector2(-46, -43), Vector2(-46, -60)]:
+		if not await _reach(target):
+			quit(1)
+			return
+	print("PASS windmill fork to Mirrorlake dock")
 	quit(0)
 
 func _reach(point: Vector2) -> bool:

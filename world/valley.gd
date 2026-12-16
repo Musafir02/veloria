@@ -9,6 +9,10 @@ const WEST_FORD := -162.0
 const EAST_FORD := 135.0
 const MILL := Vector2(-24, -49)
 const FORT := Vector2(60, -154)
+const LAKE := Vector2(-58, -84)
+const FALLS := Vector2(-58, -116)
+const ISLET := Vector2(-78, -82)
+const DOCK := Vector2(-46, -52)
 const POND := Vector2(102, 98)
 
 var heights := PackedFloat32Array()
@@ -39,7 +43,10 @@ func path_distance(x: float, z: float) -> float:
 	var main := absf(x - trail(z))
 	var loop := ring_distance(x, z)
 	var fork := absf(z + 40 - x * 0.36) + maxf(0, maxf(x - 3, -x - 27))
-	return minf(minf(main, loop), fork)
+	var point := Vector2(x, z)
+	var approach := point.distance_to(Vector2(clampf(x, DOCK.x, -10), -43))
+	var pier := point.distance_to(Vector2(DOCK.x, clampf(z, DOCK.y, -43)))
+	return minf(minf(main, loop), minf(fork, minf(approach, pier)))
 
 func ring_distance(x: float, z: float) -> float:
 	return absf(Vector2(x * 0.93, z - 8 - ring_offset(x, z)).length() - 165.0)
@@ -75,7 +82,27 @@ func _elevation(x: float, z: float) -> float:
 	height = lerpf(height, ring_height, ramp * (1 - smoothstep(4, 16, ring)))
 	height = lerpf(height, 9.0, 1.0 - smoothstep(6, 20, p.distance_to(MILL)))
 	height = lerpf(-2.5, height, smoothstep(19, 52, p.distance_to(POND)))
+	if p.distance_to(LAKE) < 62:
+		height = _lake_basin(p, height, n)
 	return lerpf(height, -5, smoothstep(219, EXTENT, maxf(absf(x), absf(z))))
+
+func _lake_basin(p: Vector2, height: float, variation: float) -> float:
+	var distance := ((p - LAKE) * Vector2(0.84, 1)).length() + variation * 3
+	var basin := lerpf(-6.5, 1.1, smoothstep(15, 32, distance))
+	# Retain both river connections through the rim.
+	height = lerpf(minf(height, basin), height, smoothstep(32, 42, distance))
+	height = lerpf(1.9, height, smoothstep(3, 12, p.distance_to(ISLET)))
+	# A gentle descent from the south side of the mill to the pier.
+	var walk := Vector2(clampf(p.x, DOCK.x, MILL.x), -43)
+	var grade := lerpf(4.0, 9.0, inverse_lerp(DOCK.x, MILL.x, walk.x))
+	height = lerpf(height, grade, 1.0 - smoothstep(2.5, 7, p.distance_to(walk)))
+	var landing := 0.95 + (p.y - DOCK.y) * 0.34
+	height = lerpf(height, landing, 1.0 - smoothstep(2, 7, p.distance_to(Vector2(DOCK.x, clampf(p.y, DOCK.y, -43)))))
+	var local := p - FALLS
+	var shelf := 1.0 - smoothstep(10, 30, absf(local.x))
+	shelf *= smoothstep(-29, -10, local.y)
+	var cliff := lerpf(22.0, -4.0, smoothstep(0, 4, local.y))
+	return lerpf(height, cliff, shelf * (1.0 - smoothstep(4, 12, local.y)))
 
 func height_at(x: float, z: float) -> float:
 	var u := clampf((x + EXTENT) / STEP, 0, WIDTH - 1)
@@ -109,15 +136,6 @@ func build(parent: Node3D) -> void:
 	for z in range(0, WIDTH - 1, TILE):
 		for x in range(0, WIDTH - 1, TILE):
 			_tile(parent, ground, x, z)
-	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(1500, 1500)
-	water.mesh = plane
-	var surface := ShaderMaterial.new()
-	surface.shader = preload("res://world/water.gdshader")
-	water.material_override = surface
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(water)
 
 func _tile(parent: Node3D, material: Material, col: int, row: int) -> void:
 	var mesh := SurfaceTool.new()
