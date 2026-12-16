@@ -15,18 +15,20 @@ float star(vec2 p) {
 void sky() {
 	float h = max(EYEDIR.y, 0.0);
 	vec2 p = EYEDIR.xz / (0.18 + h);
-	vec3 horizon = mix(vec3(0.054,0.094,0.195),vec3(0.81,0.938,1.0),daylight);
+	vec3 horizon = mix(vec3(0.054,0.094,0.195),vec3(0.46,0.863,1.0),daylight);
 	horizon = mix(horizon, vec3(1.0,0.45,0.23), dusk);
-	vec3 zenith = mix(vec3(0.006,0.012,0.061),vec3(0.038,0.268,0.72),daylight);
-	vec3 sky_color = mix(horizon, zenith, smoothstep(0.0,0.62,pow(h,0.79)));
+	vec3 zenith = mix(vec3(0.006,0.012,0.061),vec3(0.007,0.238,0.686),daylight);
+	vec3 sky_color = mix(horizon, zenith, smoothstep(0.0,0.48,pow(h,0.71)));
 	vec2 drift = vec2(0.0037,-0.0012) * TIME;
 	vec2 uv = p * 0.143 + drift;
 	float large = texture(brush,uv).r;
 	float small = texture(brush,uv * 2.48 + drift).r;
 	float field = 0.62 * large + 0.26 * small + 0.12 * texture(brush,uv * 6.9).r;
-	float edge = smoothstep(0.499,0.557,field + storm * 0.13);
-	float light = smoothstep(0.46,0.60,field + 0.078 * h - 0.062 * small);
-	vec3 cloud = mix(vec3(0.36,0.54,0.83),vec3(1.05,1.02,0.97),light);
+	float edge = smoothstep(0.537,0.555,field + storm * 0.13);
+	float light = smoothstep(0.545,0.638,field + 0.095 * h - 0.070 * small);
+	vec3 cloud = mix(vec3(0.45,0.76,0.97),vec3(1.0,0.98,0.93),light);
+	float silver = smoothstep(0.50,0.59,texture(brush,uv + vec2(0.008,-0.013)).r);
+	cloud += vec3(0.20,0.16,0.09) * (1.0 - silver);
 	cloud = mix(cloud,vec3(1.0,0.61,0.42),dusk * 0.6);
 	cloud *= mix(vec3(0.063,0.092,0.155),vec3(1.0),daylight);
 	float sun = max(dot(EYEDIR,solar),0.0);

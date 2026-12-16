@@ -82,10 +82,22 @@ func _elevation(x: float, z: float) -> float:
 	var ring := ring_distance(x, z)
 	var ring_height := 13 + 5 * sin(x * 0.03) + 12 * (1 - smoothstep(20, 80, p.distance_to(FORT)))
 	height = lerpf(height, ring_height, 1.0 - smoothstep(4, 34, ring))
+	if z < -9 and z > -64 and absf(x) < 48:
+		var verge := smoothstep(4.0, 10.0, path_distance(x,z)) * smoothstep(3,8,absf(x))
+		var rise := smoothstep(9, 23, -z) * (1.0 - smoothstep(44, 64, -z))
+		var folds := 1.35 + 1.4 * sin(0.18*x + z*0.23) + 2.0 * n
+		height += verge * rise * folds * (1.0 - smoothstep(27,48,absf(x)))
 	var bank := absf(z - river(x))
 	var ford := minf(absf(x - WEST_FORD), absf(x - EAST_FORD))
 	var channel := lerpf(-2.2, 0.32, 1.0 - smoothstep(7, 12, ford))
 	height = lerpf(lerpf(channel, 1.2, smoothstep(4, 11, bank)), height, smoothstep(14, 57, bank))
+	if x > 4 and x < 51 and bank < 23:
+		var coast := smoothstep(4,14,x) * (1.0-smoothstep(35,51,x))
+		var shelf := lerpf(-2.25, -0.48, smoothstep(2.2,6.6,bank))
+		shelf = lerpf(shelf,1.32,smoothstep(6.2,16.0,bank + n*2.6))
+		height = lerpf(height,shelf,coast * (1.0-smoothstep(15,23,bank)))
+		var spit := ((p - Vector2(26,-65)) * Vector2(0.81,1.0)).length()
+		height = lerpf(1.48 + n*0.32,height,smoothstep(1.4,7.7,spit))
 	if z <= -94:
 		var progress := clampf((x * 60 - (z + 96) * 44) / 5536.0, 0, 1)
 		var grade := lerpf(1.2, 31.0, progress)
@@ -105,7 +117,12 @@ func _elevation(x: float, z: float) -> float:
 	height += ridge * (crest * 0.77 + 18 * n - 15 * crags)
 	height = lerpf(height, 122 - 0.97 * p.distance_to(Atlas.SUMMIT) + n * 9,
 		1 - smoothstep(20, 85, p.distance_to(Atlas.SUMMIT)))
-	height = minf(height,111) if p.distance_to(Atlas.SUMMIT) > 15 else height
+	if z < -208:
+		var spine_noise := absf(noise.get_noise_2d(x * 4.3 + z * 1.25, z * 1.8))
+		var fluting := (0.32 - spine_noise) * 23.0
+		var cap := 110.0 - 0.37 * absf(x - 26) - absf(z + 318) * 0.43
+		var alpine := height + fluting - maxf(0, height - 91) * 0.66
+		height = lerpf(height, maxf(alpine, cap + fluting), smoothstep(208, 282, -z))
 	var east := smoothstep(183, 254, x)
 	height += east * (36 + 22 * sin(z * 0.039) + 29 * n)
 	var ravine := absf(x - 278 - 8 * sin((z - 20) * 0.065))
@@ -236,6 +253,8 @@ func _tile(parent: Node3D, material: Material, col: int, row: int) -> void:
 			var dx := height_at(x - STEP, z) - height_at(x + STEP, z)
 			var dz := height_at(x, z - STEP) - height_at(x, z + STEP)
 			mesh.set_normal(Vector3(dx, STEP * 2, dz).normalized())
+			var hollow := height_at(x-6,z) + height_at(x+6,z) + height_at(x,z-6) + height_at(x,z+6) - 4*y
+			mesh.set_color(Color(clampf(0.84 - hollow * 0.046,0.18,1.0),1,1))
 			mesh.set_uv(Vector2(path_distance(x, z), noise.get_noise_2d(x * 3, z * 3)))
 			mesh.add_vertex(Vector3(x, y, z))
 			if i < TILE and j < TILE:
@@ -252,6 +271,9 @@ func _tile(parent: Node3D, material: Material, col: int, row: int) -> void:
 # Keep the distant silhouette, stream only the walkable collision neighbourhood.
 func stream(at: Vector3) -> void:
 	var key := Vector2i(floori((at.x + EXTENT) / (STEP*TILE)),floori((at.z + EXTENT) / (STEP*TILE)))
+	var approach := absf(at.x) < 32 and at.z > -96 and at.z < 12
+	if approach:
+		key = Vector2i(EXTENT / (STEP*TILE),EXTENT / (STEP*TILE) - 1)
 	if key == center:
 		return
 	center = key
@@ -260,7 +282,8 @@ func stream(at: Vector3) -> void:
 		if maxi(offset.x,offset.y)>2:
 			bodies[cell].queue_free()
 			bodies.erase(cell)
-	for j in range(-1,2):
+	var near_ridge := key == Vector2i(EXTENT / (STEP*TILE),EXTENT / (STEP*TILE) - 1)
+	for j in range(-2 if near_ridge else -1,3 if near_ridge else 2):
 		for i in range(-1,2):
 			var cell := key+Vector2i(i,j)
 			if not tiles.has(cell) or bodies.has(cell):

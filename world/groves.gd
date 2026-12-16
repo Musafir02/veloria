@@ -44,8 +44,8 @@ func build(land: Valley, explorer: Node3D) -> void:
 	branch_mesh.radial_segments = 8
 	branch_mesh.top_radius = 0.22
 	branch_mesh.material = bark
-	canopy.radial_segments = 10
-	canopy.rings = 5
+	canopy.radial_segments = 8 if OS.has_feature("mobile") else 10
+	canopy.rings = 4 if OS.has_feature("mobile") else 5
 	canopy.material = _foliage(false)
 	distant.radial_segments = 6
 	distant.rings = 2
@@ -56,8 +56,7 @@ func build(land: Valley, explorer: Node3D) -> void:
 	rng.seed = 250
 	_register(land.ISLET, 9.8, true)
 	_register(Atlas.TREE, 19.0, false)
-	_register(Vector2(-9, -3), 6.4, false)
-	_register(Vector2(11, -5), 5.8, true)
+	preload("res://world/botanical.gd").new().build(self,land)
 	for i in 130:
 		var slope := Vector2(rng.randf_range(-115, 143), rng.randf_range(-175, -96))
 		if _suitable(slope, terrain.height_at(slope.x, slope.y)) and absf(slope.x + 58) > 11:
@@ -123,6 +122,8 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	var cell := Vector2i(floori(hero.position.x / CELL), floori(hero.position.z / CELL))
+	if absf(hero.position.x) < 32 and hero.position.z > -100 and hero.position.z < 12:
+		cell = Vector2i(0,-1)
 	if cell == anchor:
 		return
 	anchor = cell
@@ -185,32 +186,36 @@ func _load(key: Vector2i) -> void:
 	if grove.groups.has(canopy):
 		grove.groups[distant] = grove.groups[canopy]
 	grove.finish(255, true, fringe)
+	var lod := 66 if OS.has_feature("mobile") else 98
 	for model in grove.get_children():
 		if not model is MultiMeshInstance3D:
 			continue
 		var mesh: Mesh = model.multimesh.mesh
 		if mesh == canopy:
-			model.visibility_range_end = 98
+			model.visibility_range_end = lod
 		elif mesh == distant:
-			model.visibility_range_begin = 98
+			model.visibility_range_begin = lod
 			model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif mesh == fringe and OS.has_feature("mobile"):
+			model.visibility_range_end = 74
 		elif mesh == branch_mesh:
-			model.visibility_range_end = 116
+			model.visibility_range_end = lod + 18
 
 
 func _tree(grove: Pieces, base: Vector3, h: float, gold: bool) -> void:
 	var wood := Color("684235")
 	var trunk := Vector3.UP * h * 0.37
 	grove.pillar(base + trunk, 0.061 * h, h * 1.08, wood)
-	var low := Color("b95522") if gold else Color("16594f")
-	var high := Color("ffcb37") if gold else Color("a5c652")
-	var spread := 0.87 + 0.22 * sin(base.x)
+	var low := Color("b95522") if gold else Color("0d6557")
+	var high := Color("ffcb37") if gold else Color("86c95a")
+	var spread := 1.05 + 0.29 * sin(base.x)
+	var lean := Vector3(sin(base.z),0,cos(base.x))*0.15
 	for i in 6:
 		var angle := i * 2.4 + h
 		var radial := Vector3(cos(angle), 0, sin(angle))
-		var offset := radial * 0.38 * spread + Vector3.UP * (0.77 + 0.078 * i)
+		var offset := radial * 0.43 * spread + lean + Vector3.UP * (0.68 + 0.093 * i + 0.082 * sin(angle))
 		if i == 5:
-			offset = Vector3.UP * 1.24
+			offset = Vector3.UP * 1.16 + lean*1.4
 		var top := base + offset * h
 		var limb := top - base - trunk
 		if i < 4:
@@ -220,7 +225,7 @@ func _tree(grove: Pieces, base: Vector3, h: float, gold: bool) -> void:
 			)
 		var tint := low.lerp(high, 0.12 + i * 0.159)
 		var axes := Basis(Vector3.UP, angle) * Basis(Vector3.FORWARD, 0.22 * sin(angle))
-		grove.put(canopy, top, Vector3(0.97 * spread, 0.56, 0.82) * h, tint, axes)
+		grove.put(canopy, top, Vector3((1.00 + 0.13*sin(angle)) * spread, 0.56 + 0.12*cos(angle), 0.96) * h, tint, axes)
 		if h > 8:
 			var root := radial * h * 0.28 - Vector3.UP * 0.14 * h
 			grove.put(

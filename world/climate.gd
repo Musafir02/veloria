@@ -3,7 +3,7 @@ extends Node3D
 signal thunder
 const Atlas := preload("res://world/atlas.gd")
 const SECONDS_PER_HOUR := 45.0
-var hour := 9.6
+var hour := 9.2
 var wet := 0.0
 var rain := 0.0
 var daylight := 1.0
@@ -93,21 +93,21 @@ func _update(delta: float) -> void:
 	var solar := Vector3(cos(angle), altitude, 0.48).normalized()
 	var direction := solar if altitude >= 0 else -solar
 	sun.look_at(sun.global_position - direction, Vector3.UP)
-	sun.light_color = Color("91baff").lerp(Color("fff1d4"), daylight).lerp(Color("ff9855"), dusk)
+	sun.light_color = Color("91baff").lerp(Color("ffedcf"), daylight).lerp(Color("ff9855"), dusk)
 	sun.light_energy = (
-		(0.15 + 0.85 * daylight) * smoothstep(0.0, 0.12, absf(altitude)) * (1 - 0.65 * rain) + flash * 2.0
+		(0.15 + 1.12 * daylight) * smoothstep(0.0, 0.12, absf(altitude)) * (1 - 0.65 * rain) + flash * 2.0
 	)
-	environment.ambient_light_color = Color("6387bf").lerp(Color("aac9ee"), daylight)
-	environment.ambient_light_energy = 0.32 + 0.34 * daylight + flash
-	var fog := Color("27375d").lerp(Color("96c7e9"), daylight).lerp(Color("ffb189"), dusk * 0.7)
+	environment.ambient_light_color = Color("6387bf").lerp(Color("88cafa"), daylight)
+	environment.ambient_light_energy = 0.32 + 0.25 * daylight + flash
+	var fog := Color("27375d").lerp(Color("70bde9"), daylight).lerp(Color("ffb189"), dusk * 0.7)
 	var dawn := 1.0 - smoothstep(0.3, 2.0, absf(hour - 6))
 	environment.fog_light_color = Color("086d83") if submerged else fog
-	environment.fog_density = 0.088 if submerged else 0.0026 + dawn * 0.007 + rain * 0.006
+	environment.fog_density = 0.088 if submerged else 0.00191 + dawn * 0.007 + rain * 0.006
 	environment.fog_sky_affect = 0.88 if submerged else 0.08
 	sky.set_shader_parameter("solar", solar)
 	sky.set_shader_parameter("daylight", daylight)
 	sky.set_shader_parameter("dusk", dusk)
 	sky.set_shader_parameter("storm", rain)
 	sky.set_shader_parameter("aurora", (1 - daylight) if winter else 0.0)
-	water.set_shader_parameter("sky_tint", Vector3(fog.r, fog.g * 1.19, fog.b * 0.9) * (0.32 + daylight * 0.87))
+	water.set_shader_parameter("sky_tint", Vector3(fog.r * 1.63, fog.g * 1.29, fog.b * 1.08) * (0.23 + daylight * 0.81))
 	ground.set_shader_parameter("wet", wet)

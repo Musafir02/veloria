@@ -15,8 +15,8 @@ func build(land: Valley, explorer: CharacterBody3D) -> void:
 	hero = explorer
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(1800, 1800)
-	plane.subdivide_width = 92
-	plane.subdivide_depth = 380
+	plane.subdivide_width = 48
+	plane.subdivide_depth = 240
 	surface.shader = preload("res://world/water.gdshader")
 	surface.set_shader_parameter("brush", BRUSH)
 	surface.set_shader_parameter("basin", _water_map(land))

@@ -6,7 +6,7 @@ A third-person exploration game for Android built with Godot 4.8. Explore eight 
 
 From spawn, run right over the fence and low stone hurdle. Hold jump while pushing into the tall bannered wall to climb onto the top. Turn toward the valley and jump between the flags to glide. For a wall run, jump alongside either long face and keep moving parallel to it.
 
-Mirrorlake connects to the river west of the bridge. Take the left fork downhill, pass the windmill on its south side and follow the trail to the wooden dock. Swim across the lake to the waterfall or head west to the golden tree on the island. Android renders the 3D scene at 75% of each screen dimension with MSAA disabled. The HUD stays at native resolution.
+Mirrorlake connects to the river west of the bridge. Take the left fork downhill, pass the windmill on its south side and follow the trail to the wooden dock. Swim across the lake to the waterfall or head west to the golden tree on the island. Android renders the 3D scene at 68% of each screen dimension with MSAA disabled. It drops to 56% under sustained load. The HUD stays at native resolution.
 
 Deep water automatically switches the explorer to surface swimming. Stop moving to tread water. Swim toward a shallow bank to walk out. You can swim between the bridge supports. Follow the northern path past Stonefort to climb Frostcrown Peaks. The upper-left counter displays the local frame rate.
 
@@ -53,6 +53,12 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 - ui/ displays the frame rate, field journal and map.
 - tests/ checks movement, animation transitions, touch input and camera collision.
 
+## Valley vegetation
+
+The ridge, windmill fork and bridge use the models listed in [meadow credits](assets/meadow/Credits.txt). The asset packs are already included. The trail uses fixed tree positions and seeded understory clusters in `world/botanical.gd`. Flower and shrub groups are culled in 20 m sections. The surrounding grass is streamed separately in `world/grass.gd`.
+
+The meadow uses an original 12-blade tuft modeled with [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/releases/tag/v0.4.7). The near and far meshes are checked in. To rebuild them, run `python tools/meadow.py path/to/sculta` from the project root. This regenerates `tools/meadow.sculta`, exports solid sheets and derives double-sided grass strips for Godot.
+
 ## Local checks
 
 Run from the repository root with Godot 4.8 on PATH.
@@ -64,6 +70,7 @@ godot --headless --fixed-fps 60 -s tests/routes.gd
 godot --headless --fixed-fps 60 -s tests/water.gd
 godot --headless --fixed-fps 60 -s tests/traversal.gd
 godot --headless --fixed-fps 60 -s tests/atlas.gd
+godot --headless -s tests/foliage.gd
 ```
 
 ## Android debug build
