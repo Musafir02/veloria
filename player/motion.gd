@@ -82,6 +82,7 @@ func update_pose(speed: float, lift: float, grounded: bool, swimming := false, t
 		var stride := next in STRIDE_SPEED and state in STRIDE_SPEED
 		var phase := animator.current_animation_position / animator.current_animation_length if stride else 0.0
 		state = next
-		animator.play("motion/" + next, 0.16 if stride else 0.1)
+		var blend := 0.045 if next == "land" else (0.16 if stride else 0.1)
+		animator.play("motion/" + next, blend)
 		if stride:
 			animator.seek(phase * animator.current_animation_length)

@@ -25,7 +25,7 @@ var bush: Mesh
 var herb: Mesh
 var land: Valley
 
-func _models(scene: PackedScene, kind: String) -> Array[Mesh]:
+func _models(scene: PackedScene, kind: String, archipelago := false) -> Array[Mesh]:
 	var root := scene.instantiate()
 	var models: Array[Mesh] = []
 	var nodes := root.find_children("*","MeshInstance3D",true,false)
@@ -38,6 +38,8 @@ func _models(scene: PackedScene, kind: String) -> Array[Mesh]:
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/botanical.gdshader")
 			mat.set_shader_parameter("atlas",source.albedo_texture)
+			mat.set_shader_parameter("archipelago", archipelago)
+			mat.set_shader_parameter("broadleaf", archipelago and kind == "tree")
 			mat.set_shader_parameter("noise",preload("res://assets/nature/brush.png"))
 			mat.set_shader_parameter("height",mesh.get_aabb().end.y)
 			var bark := "Bark" in source.albedo_texture.resource_path

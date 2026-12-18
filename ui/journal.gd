@@ -10,6 +10,7 @@ var map := preload("res://ui/atlas_map.gd").new()
 var panel := PanelContainer.new()
 var entries := VBoxContainer.new()
 var message := Label.new()
+var heading := Label.new()
 var button := Button.new()
 var rest := Button.new()
 var clock := Button.new()
@@ -24,6 +25,7 @@ var notice := 0.0
 var dirty := false
 var photo_mode := false
 var save_delay := 0.0
+var save_path := SAVE
 
 
 func build(world: Node3D) -> void:
@@ -35,12 +37,12 @@ func build(world: Node3D) -> void:
 	_create_places()
 	map.custom_minimum_size = Vector2(440, 440)
 	var config := ConfigFile.new()
-	if DisplayServer.get_name() != "headless" and config.load(SAVE) == OK:
+	if DisplayServer.get_name() != "headless" and config.load(save_path) == OK:
 		for id: String in config.get_value("atlas", "names", []):
 			if places.has(id):
 				map.visited[id] = places[id]
 		for cell: Vector2i in config.get_value("atlas", "cells", []):
-			if cell.x >= 0 and cell.y >= 0 and cell.x < map.SIDE and cell.y < map.SIDE:
+			if cell.x >= 0 and cell.y >= 0 and cell.x < map.side and cell.y < map.side:
 				map.revealed[cell] = true
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	scene.add_child(camera)
@@ -74,10 +76,9 @@ func build(world: Node3D) -> void:
 	row.add_child(map)
 	var list := VBoxContainer.new()
 	row.add_child(list)
-	var title := Label.new()
-	title.text = "Field journal"
-	title.add_theme_font_size_override("font_size", 28)
-	list.add_child(title)
+	heading.text = "Field journal"
+	heading.add_theme_font_size_override("font_size", 28)
+	list.add_child(heading)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(445, 384)
 	list.add_child(scroll)
@@ -135,7 +136,7 @@ func _save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("atlas", "names", map.visited.keys())
 	config.set_value("atlas", "cells", map.revealed.keys())
-	dirty = config.save(SAVE) != OK
+	dirty = config.save(save_path) != OK
 	save_delay = 4.0
 
 
@@ -284,7 +285,7 @@ func _toggle() -> void:
 		child.queue_free()
 	for id: String in map.visited:
 		var point: Vector2 = map.visited[id]
-		if point in Atlas.VIEWS:
+		if _is_travel_point(point):
 			_action(entries, Button.new(), "Travel  ·  " + id, _travel.bind(point))
 		else:
 			var label := Label.new()
@@ -294,6 +295,10 @@ func _toggle() -> void:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				label.custom_minimum_size.x = 395
 			entries.add_child(label)
+
+
+func _is_travel_point(point: Vector2) -> bool:
+	return point in Atlas.VIEWS
 
 
 func _travel(p: Vector2) -> void:

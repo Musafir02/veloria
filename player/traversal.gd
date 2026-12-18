@@ -1,6 +1,5 @@
 extends RefCounted
 
-const Atlas := preload("res://world/atlas.gd")
 const MAX_VAULT := 1.38
 const GLIDE_SPEED := 8.8
 const SINK_SPEED := 1.85
@@ -21,7 +20,7 @@ func reset() -> void:
 	bank = 0.0
 
 # Probes choose a velocity. The explorer's normal physics step resolves every move.
-func steer(body: CharacterBody3D, direction: Vector3, forward: Vector3, held: bool, running: bool, delta: float) -> void:
+func steer(body: CharacterBody3D, direction: Vector3, forward: Vector3, held: bool, running: bool, delta: float, water_level: float, gust: bool, allow_glide: bool) -> void:
 	if action == "vault":
 		if _vault_step(body, delta):
 			return
@@ -59,9 +58,10 @@ func steer(body: CharacterBody3D, direction: Vector3, forward: Vector3, held: bo
 			run_lift = maxf(-2.0, run_lift - 4.2 * delta) if was_running else 2.4
 			body.velocity = facing * RUN_SPEED - normal * 2.2 + Vector3.UP * run_lift
 			return
-	if (body.velocity.y > 0 and not Atlas.in_gust(Vector2(body.position.x, body.position.z))) or body.position.y < 0.15:
+	if not allow_glide or (body.velocity.y > 0 and not gust) or body.position.y < water_level + 0.15:
 		return
-	if not _ray(body, body.position, Vector3.DOWN * 0.55).is_empty():
+	var clearance := clampf(-body.velocity.y * 0.14, 0.55, 1.25)
+	if not _ray(body, body.position + Vector3.UP * 0.12, Vector3.DOWN * clearance).is_empty():
 		return
 	action = "glide"
 	var flat := Vector3(body.velocity.x, 0, body.velocity.z)

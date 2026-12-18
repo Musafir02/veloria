@@ -1,5 +1,6 @@
 shader_type sky;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
+uniform bool archipelago = false;
 uniform float daylight = 1.0;
 uniform float dusk = 0.0;
 uniform float storm = 0.0;
@@ -18,6 +19,10 @@ void sky() {
 	vec3 horizon = mix(vec3(0.054,0.094,0.195),vec3(0.46,0.863,1.0),daylight);
 	horizon = mix(horizon, vec3(1.0,0.45,0.23), dusk);
 	vec3 zenith = mix(vec3(0.006,0.012,0.061),vec3(0.007,0.238,0.686),daylight);
+	if (archipelago) {
+		zenith = mix(zenith, vec3(0.105, 0.349, 0.757), daylight);
+		horizon = mix(horizon, vec3(0.73, 0.85, 0.98), daylight * (1.0 - dusk));
+	}
 	vec3 sky_color = mix(horizon, zenith, smoothstep(0.0,0.48,pow(h,0.71)));
 	vec2 drift = vec2(0.0037,-0.0012) * TIME;
 	vec2 uv = p * 0.143 + drift;
@@ -26,7 +31,14 @@ void sky() {
 	float field = 0.62 * large + 0.26 * small + 0.12 * texture(brush,uv * 6.9).r;
 	float edge = smoothstep(0.537,0.555,field + storm * 0.13);
 	float light = smoothstep(0.545,0.638,field + 0.095 * h - 0.070 * small);
+	if (archipelago) {
+		edge = smoothstep(0.50, 0.565, field + storm * 0.13);
+		light = smoothstep(0.54, 0.70, field + 0.063 * h - 0.062 * small);
+	}
 	vec3 cloud = mix(vec3(0.45,0.76,0.97),vec3(1.0,0.98,0.93),light);
+	if (archipelago) {
+		cloud = mix(vec3(0.46, 0.61, 0.84), vec3(1.0, 0.96, 0.87), light);
+	}
 	float silver = smoothstep(0.50,0.59,texture(brush,uv + vec2(0.008,-0.013)).r);
 	cloud += vec3(0.20,0.16,0.09) * (1.0 - silver);
 	cloud = mix(cloud,vec3(1.0,0.61,0.42),dusk * 0.6);

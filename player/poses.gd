@@ -1,12 +1,12 @@
 extends RefCounted
 
 # Build movement clips from the same bind pose and track paths as the FBX actions.
-const DURATIONS := {"slide": 0.68, "sit": 3.0, "dive": 1.2, "swim": 1.24, "tread": 2.1, "climb": 0.92, "glide": 2.4, "vault": 0.5}
+const DURATIONS := {"slide": 0.68, "sit": 3.0, "dive": 1.2, "swim": 1.24, "tread": 2.1, "climb": 0.92, "glide": 2.4, "vault": 0.5, "land": 0.19, "crouch": 1.6, "crouch_walk": 0.72}
 
 static func clip(rig: Skeleton3D, idle: Animation, action: String) -> Animation:
 	var result := Animation.new()
 	result.length = DURATIONS[action]
-	result.loop_mode = Animation.LOOP_NONE if action == "vault" else Animation.LOOP_LINEAR
+	result.loop_mode = Animation.LOOP_NONE if action in ["vault", "land"] else Animation.LOOP_LINEAR
 	for i in idle.get_track_count():
 		var path := idle.track_get_path(i)
 		var bone := rig.find_bone(path.get_subname(0))
@@ -48,9 +48,44 @@ static func _hips(action: String, phase: float) -> Vector3:
 			return Vector3(0.06 * sin(phase), 0.94, -0.13)
 		"vault":
 			return Vector3(0, 1.02 - 0.21 * sin(phase * 0.5), 0)
+		"land":
+			return Vector3(0, 1.00 - 0.21 * _impact(phase), 0)
+		"crouch", "crouch_walk":
+			return Vector3(0, 0.68 + 0.025 * cos(phase * 2.0), 0)
 	return Vector3(0, 1.04, 0)
 
+static func _impact(phase: float) -> float:
+	var time := phase / TAU
+	return smoothstep(0.0, 0.26, time) * (1.0 - smoothstep(0.26, 1.0, time))
+
 static func _rotation(joint: String, phase: float, action: String, parent_axes: Basis, bind_axis: Vector3) -> Basis:
+	if action in ["crouch", "crouch_walk"]:
+		var left := 1.0 if joint.begins_with("Left") else -1.0
+		var step := sin(phase) * left * (0.38 if action == "crouch_walk" else 0.0)
+		if joint == "Hips":
+			return Basis(Vector3.RIGHT, 0.34)
+		if joint == "Neck":
+			return Basis(Vector3.RIGHT, -0.18)
+		if joint.ends_with("UpLeg"):
+			return Basis(Vector3.RIGHT, -0.79 + step)
+		if joint.ends_with("Leg"):
+			return Basis(Vector3.RIGHT, 1.32 - step * 0.55)
+		if joint.ends_with("ForeArm"):
+			return Basis(Vector3.RIGHT, -0.46)
+		if joint.ends_with("Arm"):
+			return Basis(Vector3.BACK, -left * 1.05) * Basis(Vector3.RIGHT, -step)
+		return Basis.IDENTITY
+	if action == "land":
+		var bend := _impact(phase)
+		if joint == "Hips":
+			return Basis(Vector3.RIGHT, 0.34 * bend)
+		if joint.ends_with("UpLeg"):
+			return Basis(Vector3.RIGHT, -0.62 * bend)
+		if joint.ends_with("Leg"):
+			return Basis(Vector3.RIGHT, 0.91 * bend)
+		if joint.ends_with("Arm") and not joint.ends_with("ForeArm"):
+			return Basis(Vector3.BACK, -1.24 if joint.begins_with("Left") else 1.24)
+		return Basis.IDENTITY
 	if action in ["slide", "sit"]:
 		if joint == "Hips":
 			return Basis(Vector3.RIGHT, -0.39 if action == "slide" else 0.1)

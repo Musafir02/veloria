@@ -1,0 +1,476 @@
+{
+  "world_name": "Veloria",
+  "world_size_m": [
+    4000,
+    4000
+  ],
+  "grid_samples": [
+    2049,
+    2049
+  ],
+  "sample_spacing_m": 1.953125,
+  "coordinate_system": "north-up image: x increases east/right, z increases south/down; y is vertical; NW world corner (0,0) in x,z; pixel (2048,2048) is (4000,4000)",
+  "height_encoding": {
+    "file": "Veloria_Heightmap_16bit.png",
+    "min_m": -60,
+    "max_m": 680,
+    "formula": "y_m = sample_u16 / 65535.0 * 740.0 - 60.0",
+    "sea_level_m": 0,
+    "lake_level_m": 27.0,
+    "raw_file": "Veloria_Heightmap_R16.raw",
+    "raw_format": "unsigned 16-bit little-endian, row-major, no header"
+  },
+  "chunks": {
+    "count_per_axis": 16,
+    "size_m": 250,
+    "quads_per_chunk": 128,
+    "samples_per_chunk": 129,
+    "shared_border_samples": true
+  },
+  "biomes": [
+    {
+      "id": 0,
+      "name": "Ocean",
+      "rgb": [
+        21,
+        74,
+        110
+      ]
+    },
+    {
+      "id": 1,
+      "name": "Freshwater / river / shallow water",
+      "rgb": [
+        33,
+        135,
+        168
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Beach / sand",
+      "rgb": [
+        220,
+        197,
+        142
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Grassland / meadow",
+      "rgb": [
+        125,
+        164,
+        74
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Mixed forest",
+      "rgb": [
+        43,
+        111,
+        65
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Alpine conifer forest",
+      "rgb": [
+        59,
+        107,
+        91
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Rock / cliffs",
+      "rgb": [
+        133,
+        127,
+        121
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Alpine tundra",
+      "rgb": [
+        165,
+        174,
+        181
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Snow / ice",
+      "rgb": [
+        235,
+        241,
+        246
+      ]
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "A",
+      "name": "Skyfall Isles",
+      "kind": "floating_islands",
+      "x_m": 1160.16,
+      "z_m": 539.06,
+      "terrain_y_m": 541.08,
+      "uv": [
+        0.290039,
+        0.134766
+      ],
+      "asset_y_m": 651.08
+    },
+    {
+      "id": "B",
+      "name": "Frostspire Peaks",
+      "kind": "mountain_viewpoint",
+      "x_m": 640.62,
+      "z_m": 380.86,
+      "terrain_y_m": 538.09,
+      "uv": [
+        0.160156,
+        0.095215
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Astral Observatory",
+      "kind": "ancient_observatory",
+      "x_m": 480.47,
+      "z_m": 759.77,
+      "terrain_y_m": 309.87,
+      "uv": [
+        0.120117,
+        0.189941
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Crystal Hollow",
+      "kind": "cave_entrance",
+      "x_m": 580.08,
+      "z_m": 1080.08,
+      "terrain_y_m": 129.15,
+      "uv": [
+        0.14502,
+        0.27002
+      ]
+    },
+    {
+      "id": "E",
+      "name": "Titan Remains",
+      "kind": "giant_fossil",
+      "x_m": 1660.16,
+      "z_m": 460.94,
+      "terrain_y_m": 374.58,
+      "uv": [
+        0.415039,
+        0.115234
+      ]
+    },
+    {
+      "id": "F",
+      "name": "Terraced Citadel",
+      "kind": "ruined_city",
+      "x_m": 1632.81,
+      "z_m": 1019.53,
+      "terrain_y_m": 130.39,
+      "uv": [
+        0.408203,
+        0.254883
+      ]
+    },
+    {
+      "id": "G",
+      "name": "Fallen Monarch",
+      "kind": "giant_statue",
+      "x_m": 1039.06,
+      "z_m": 1439.45,
+      "terrain_y_m": 135.67,
+      "uv": [
+        0.259766,
+        0.359863
+      ]
+    },
+    {
+      "id": "H",
+      "name": "Drowned Temple",
+      "kind": "submerged_temple",
+      "x_m": 859.38,
+      "z_m": 1904.3,
+      "terrain_y_m": 1.0,
+      "uv": [
+        0.214844,
+        0.476074
+      ]
+    },
+    {
+      "id": "I",
+      "name": "River Delta",
+      "kind": "wetland",
+      "x_m": 775.39,
+      "z_m": 2500.0,
+      "terrain_y_m": 15.07,
+      "uv": [
+        0.193848,
+        0.625
+      ]
+    },
+    {
+      "id": "J",
+      "name": "Worldroot Isle",
+      "kind": "giant_tree",
+      "x_m": 2992.19,
+      "z_m": 472.66,
+      "terrain_y_m": 165.62,
+      "uv": [
+        0.748047,
+        0.118164
+      ]
+    },
+    {
+      "id": "K",
+      "name": "Cloudwatch Monastery",
+      "kind": "monastery",
+      "x_m": 3740.23,
+      "z_m": 328.12,
+      "terrain_y_m": 43.18,
+      "uv": [
+        0.935059,
+        0.082031
+      ]
+    },
+    {
+      "id": "L",
+      "name": "Moon Gate",
+      "kind": "ancient_portal",
+      "x_m": 3179.69,
+      "z_m": 1300.78,
+      "terrain_y_m": 169.46,
+      "uv": [
+        0.794922,
+        0.325195
+      ]
+    },
+    {
+      "id": "M",
+      "name": "The Buried Blade",
+      "kind": "giant_sword",
+      "x_m": 2771.48,
+      "z_m": 1812.5,
+      "terrain_y_m": 38.11,
+      "uv": [
+        0.692871,
+        0.453125
+      ]
+    },
+    {
+      "id": "N",
+      "name": "Stone Labyrinth",
+      "kind": "ruin_maze",
+      "x_m": 3464.84,
+      "z_m": 2060.55,
+      "terrain_y_m": 161.06,
+      "uv": [
+        0.866211,
+        0.515137
+      ]
+    },
+    {
+      "id": "O",
+      "name": "Tidegate Fortress",
+      "kind": "fortress",
+      "x_m": 2119.14,
+      "z_m": 2464.84,
+      "terrain_y_m": 10.71,
+      "uv": [
+        0.529785,
+        0.616211
+      ]
+    },
+    {
+      "id": "P",
+      "name": "Meadowbrook Village",
+      "kind": "village",
+      "x_m": 2972.66,
+      "z_m": 2632.81,
+      "terrain_y_m": 50.91,
+      "uv": [
+        0.743164,
+        0.658203
+      ]
+    },
+    {
+      "id": "Q",
+      "name": "Wreckers Cove",
+      "kind": "shipwreck",
+      "x_m": 3548.83,
+      "z_m": 3171.88,
+      "terrain_y_m": 24.82,
+      "uv": [
+        0.887207,
+        0.792969
+      ]
+    },
+    {
+      "id": "R",
+      "name": "Beacon Isle",
+      "kind": "lighthouse",
+      "x_m": 1595.7,
+      "z_m": 3355.47,
+      "terrain_y_m": 60.59,
+      "uv": [
+        0.398926,
+        0.838867
+      ]
+    },
+    {
+      "id": "S",
+      "name": "Palmwatch Ruins",
+      "kind": "island_ruins",
+      "x_m": 580.08,
+      "z_m": 3292.97,
+      "terrain_y_m": 87.24,
+      "uv": [
+        0.14502,
+        0.823242
+      ]
+    },
+    {
+      "id": "T",
+      "name": "Sapphire Grotto",
+      "kind": "sea_cave",
+      "x_m": 3783.2,
+      "z_m": 951.17,
+      "terrain_y_m": 38.56,
+      "uv": [
+        0.945801,
+        0.237793
+      ]
+    },
+    {
+      "id": "U",
+      "name": "Forgotten Aqueduct",
+      "kind": "aqueduct",
+      "x_m": 1728.52,
+      "z_m": 1404.3,
+      "terrain_y_m": 40.84,
+      "uv": [
+        0.432129,
+        0.351074
+      ]
+    },
+    {
+      "id": "V",
+      "name": "Silent Shrine",
+      "kind": "shrine",
+      "x_m": 2287.11,
+      "z_m": 1220.7,
+      "terrain_y_m": 29.6,
+      "uv": [
+        0.571777,
+        0.305176
+      ]
+    },
+    {
+      "id": "W",
+      "name": "Stormwatch Tower",
+      "kind": "watchtower",
+      "x_m": 2232.42,
+      "z_m": 460.94,
+      "terrain_y_m": 32.26,
+      "uv": [
+        0.558105,
+        0.115234
+      ]
+    },
+    {
+      "id": "X",
+      "name": "South Reef Ruins",
+      "kind": "coastal_ruins",
+      "x_m": 3652.34,
+      "z_m": 3824.22,
+      "terrain_y_m": 11.2,
+      "uv": [
+        0.913086,
+        0.956055
+      ]
+    }
+  ],
+  "suggested_landmark_routes": [
+    [
+      "C",
+      "D",
+      "G",
+      "H",
+      "I"
+    ],
+    [
+      "B",
+      "C",
+      "A",
+      "E",
+      "F",
+      "U",
+      "G"
+    ],
+    [
+      "L",
+      "M",
+      "N",
+      "P",
+      "Q"
+    ],
+    [
+      "O",
+      "M",
+      "P"
+    ],
+    [
+      "S"
+    ],
+    [
+      "J"
+    ]
+  ],
+  "river_centerline_m": [
+    [
+      868,
+      2040
+    ],
+    [
+      852,
+      2180
+    ],
+    [
+      812,
+      2320
+    ],
+    [
+      872,
+      2432
+    ],
+    [
+      776,
+      2528
+    ],
+    [
+      712,
+      2648
+    ],
+    [
+      620,
+      2744
+    ]
+  ],
+  "notes": [
+    "Concept-derived designed layout, not a photogrammetric extraction or exact reconstruction of the perspective concept image.",
+    "Landmark meshes, cave voids, bridges, floating islands, water surfaces, and buildings are separate 3D assets; heightmap represents only base terrain.",
+    "Ocean level 0; freshwater lake surface y=27; river surface descends along centerline.",
+    "Landmark routes are suggested sequences, not baked paths."
+  ]
+}

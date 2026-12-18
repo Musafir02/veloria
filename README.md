@@ -1,8 +1,12 @@
 # Veloria
 
+Veloria is a third-person exploration game for Android built with Godot 4.8. The default scene starts on the approach to the Buried Blade in a 4 × 4 km archipelago. Explore the manifest's landmarks, discover locations in the atlas, and swim between islands. The graphics menu offers Low, Medium, and High presets. See [VELORIA_PROGRESS.md](VELORIA_PROGRESS.md) for the implemented world systems and verification status.
+
+## Original valley
+
 ![Gliding from Verdant Valley toward Stonefort in photo mode](.github/verdant-valley.png)
 
-A third-person exploration game for Android built with Godot 4.8. Explore eight regions across an 800 × 800 m height field. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
+Run `godot res://world/meadow.tscn` to play the original 800 × 800 m valley. Start on the ridge, follow the downhill trail to the windmill fork, cross the wooden bridge and climb to the fort. The outer loop crosses the river at two shallow fords. Look southeast for the pond.
 
 From spawn, run right over the fence and low stone hurdle. Hold jump while pushing into the tall bannered wall to climb onto the top. Turn toward the valley and jump between the flags to glide. For a wall run, jump alongside either long face and keep moving parallel to it.
 
@@ -23,6 +27,7 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 | Sprint | Hold Shift | Tap double chevron to toggle |
 | Jump / double jump | Space, again in air | Tap up arrow again in air |
 | Slide while running | C | Tap down arrow |
+| Crouch / crouch walk | Hold C on land | Hold down arrow on land |
 | Dive / surface | Hold C / release | Hold down arrow / release |
 | Map, journal and travel | M | Atlas |
 | Photo mode | P, drag to aim, scroll to zoom | Photo, drag to aim |
@@ -71,11 +76,12 @@ godot --headless --fixed-fps 60 -s tests/water.gd
 godot --headless --fixed-fps 60 -s tests/traversal.gd
 godot --headless --fixed-fps 60 -s tests/atlas.gd
 godot --headless -s tests/foliage.gd
+godot --headless --fixed-fps 60 -s tests/archipelago.gd
 ```
 
 ## Android debug build
 
-Install matching Godot export templates and configure the Android SDK, Java and debug signing in Editor Settings. Create the build directory before exporting.
+The Android preset uses Gradle with matching Godot Android build templates, Android SDK 36, Build Tools 36.1, and a full JDK. Configure the SDK, JDK, and debug signing in Editor Settings. Install the Android build template through the Godot Project menu or pass `--install-android-build-template` during the first export. Create the build directory before exporting.
 
 ```sh
 godot --headless --export-debug Android build/Veloria.apk

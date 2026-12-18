@@ -2,6 +2,7 @@ extends Node
 
 const Atlas := preload("res://world/atlas.gd")
 var hero: CharacterBody3D
+var world: Node3D
 var climate: Node3D
 var loops := {}
 var samples := {}
@@ -22,6 +23,7 @@ func _clip(id: String, repeat := false) -> AudioStreamOggVorbis:
 
 
 func build(scene: Node3D) -> void:
+	world = scene
 	hero = scene.get_node("Explorer")
 	climate = scene.climate
 	add_child(step)
@@ -37,7 +39,8 @@ func build(scene: Node3D) -> void:
 		player.volume_linear = 0
 		player.play()
 		loops[id] = player
-	for p: Vector2 in Atlas.FALLS:
+	var fall_points: Array = [] if world.has_method("sound_region") else Atlas.FALLS
+	for p: Vector2 in fall_points:
 		var falls := AudioStreamPlayer3D.new()
 		add_child(falls)
 		falls.stream = _clip("falls", true)
@@ -55,7 +58,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	var p := Vector2(hero.position.x, hero.position.z)
-	var next := Atlas.region(p)
+	var next: int = world.sound_region(p) if world.has_method("sound_region") else Atlas.region(p)
 	if next != region:
 		score.volume_linear = move_toward(score.volume_linear, 0, delta * 0.35)
 		if score.volume_linear < 0.001 or region < 0:
@@ -66,7 +69,8 @@ func _process(delta: float) -> void:
 	else:
 		score.volume_linear = move_toward(score.volume_linear, 0.16, delta * 0.08)
 	var air := 0.12 if climate.sheltered or hero.diving else 1.0
-	_mix("surf", smoothstep(205, 258, p.y) * air * 0.39, delta)
+	var coastal := float(region == 7) if world.has_method("sound_region") else smoothstep(205, 258, p.y)
+	_mix("surf", coastal * air * 0.39, delta)
 	_mix("wind", smoothstep(20, 92, hero.position.y) * air * 0.32, delta)
 	_mix("rain", climate.rain * air * 0.22 if region != 6 else 0.0, delta)
 	_mix("birds", climate.daylight * air * 0.12 if region != 6 else 0.0, delta)
@@ -79,7 +83,7 @@ func _process(delta: float) -> void:
 		return
 	stride = 0
 	var sound := "grass"
-	if hero.position.y < 0:
+	if hero.swimming:
 		sound = "water"
 	elif climate.sheltered or region in [1, 4, 5]:
 		sound = "stone"
