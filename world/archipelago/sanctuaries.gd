@@ -10,7 +10,7 @@ const LEAF := Color("c2cb81")
 var land: Terrain
 var stone := ShaderMaterial.new()
 var fern: Mesh
-var flowers: Mesh
+var shrub: Mesh
 var oak: Mesh
 var roots: Mesh
 var outcrop: Mesh
@@ -24,7 +24,10 @@ func prepare(terrain: Terrain, botanist: Botanical) -> void:
 	roots = carving(preload("res://assets/archipelago/forest_roots.glb"))
 	outcrop = carving(preload("res://assets/archipelago/weathered_rock.glb"))
 	fern = botanist._models(preload("res://assets/meadow/Fern_1.gltf"), "herb", true)[0]
-	flowers = botanist._models(preload("res://assets/meadow/Bush_Common_Flowers.gltf"), "bush", true)[0]
+	var leaf_material := ShaderMaterial.new()
+	leaf_material.shader = preload("res://world/archipelago/grass.gdshader")
+	leaf_material.set_shader_parameter("sight", 39.0)
+	shrub = preload("res://world/archipelago/plant_meshes.gd").shrub(leaf_material)
 
 # Each Sculta assembly is baked to a single indexed surface with vertex tints.
 func carving(scene: PackedScene) -> Mesh:
@@ -215,14 +218,20 @@ func _garden(site: Pieces, tree: Mesh, canopy: Array, understory: Array) -> void
 				site.put(fern, Vector3(p.x, _ground(site, p.x, p.y) - 0.08, p.y),
 					Vector3.ONE * (0.56 + 0.29 * sin(i + j)) / fern.get_aabb().end.y, LEAF, yaw)
 	for center: Vector2 in understory:
-		var cover := fern if int(absf(center.x + center.y)) % 3 != 0 else flowers
+		var cover := fern if int(absf(center.x + center.y)) % 3 != 0 else shrub
+		var plants := site
+		if cover == shrub:
+			plants = Pieces.new()
+			site.add_child(plants)
 		for i in 6:
 			var p := center + Vector2.from_angle(i * 2.4) * (0.32 + i * 0.34)
 			if land.trail_at(site.position.x + p.x, site.position.z + p.y) > 0.20:
 				continue
 			var height := 0.38 + (0.5 + 0.5 * sin(i * 2.9 + center.x)) * 0.77
-			site.put(cover, Vector3(p.x, _ground(site, p.x, p.y) - 0.05, p.y),
+			plants.put(cover, Vector3(p.x, _ground(site, p.x, p.y) - 0.05, p.y),
 				Vector3.ONE * height / cover.get_aabb().end.y, LEAF.lightened(float(i % 3) * 0.15), Basis(Vector3.UP, i * 2.17))
+		if cover == shrub:
+			plants.finish(43.0, false)
 
 func _ground(site: Pieces, x: float, z: float) -> float:
 	return land.surface_height_at(site.position.x + x, site.position.z + z) - site.position.y

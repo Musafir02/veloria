@@ -4,10 +4,31 @@ const Terrain := preload("res://world/archipelago/terrain.gd")
 const Botanical := preload("res://world/botanical.gd")
 const Pieces := preload("res://world/pieces.gd")
 const Plants := preload("res://world/archipelago/plant_meshes.gd")
-const Flowers := preload("res://world/wildflowers.gd")
+const Meadow := preload("res://world/archipelago/meadow.gd")
 const GRASS_TILE := 9.0
 const TREE_TILE := 58.0
 
+class Patch:
+	var cell: Vector2i
+	var groups := {}
+	var task := -1
+	var cards := PackedFloat32Array()
+
+	func _init(key: Vector2i) -> void:
+		cell = key
+
+	func put(mesh: Mesh, base: Vector3, size: Vector3, tint: Color, axes: Basis) -> void:
+		if not groups.has(mesh):
+			groups[mesh] = []
+		groups[mesh].append([Transform3D(axes * Basis.from_scale(size), base), tint.srgb_to_linear()])
+
+var layers: Array[Meadow] = []
+var base_scale := 1.0
+var mobile := OS.has_feature("android")
+var grass_bounds := {}
+var grass_jobs := {}
+var model_heights := {}
+var first_frame := true
 var land: Terrain
 var hero: Node3D
 var grass_color := ShaderMaterial.new()
@@ -16,6 +37,7 @@ var flower_mesh: Mesh
 var spires: Mesh
 var pine: Mesh
 var far_tree: Mesh
+var bush: Mesh
 var fern: Mesh
 var field_stone: Mesh
 var close_grass: Mesh
@@ -28,16 +50,22 @@ var grass_center := Vector2i.MAX
 var tree_center := Vector2i.MAX
 var grass_radius := 3
 var tree_radius := 4
-var grid_size := 16
+var grid_size := 19
+var last_eye := Vector3.INF
+var last_view := Vector3.ZERO
+var last_fov := 0.0
+var last_size := Vector2.ZERO
+var waiting := false
 
 func build(terrain: Terrain, player: Node3D) -> void:
 	land = terrain
 	hero = player
+	layers = [Meadow.new(land, self, false), Meadow.new(land, self, true)]
+	land.ground.set_shader_parameter("meadow", preload("res://assets/archipelago/meadow_turf.png"))
 	grass_color.shader = preload("res://world/archipelago/grass.gdshader")
-	grass_mesh = preload("res://assets/meadow/tuft_far.obj").duplicate()
-	grass_mesh.surface_set_material(0, grass_color)
-	close_grass = Plants.sward(preload("res://assets/meadow/tuft.obj"), grass_color)
-	flower_mesh = Flowers.blossom(grass_color, 6, 0.084, 0.021, 0.24)
+	grass_mesh = Plants.sward(grass_color, false)
+	close_grass = Plants.sward(grass_color, true)
+	flower_mesh = Plants.daisy(grass_color)
 	spires = Plants.spire(grass_color)
 	pine = Plants.pine()
 	far_tree = Plants.distant_tree()
@@ -48,45 +76,190 @@ func build(terrain: Terrain, player: Node3D) -> void:
 	lichen.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	field_stone.surface_set_material(0, lichen)
 	var botanist := Botanical.new()
+	bush = Plants.shrub(grass_color)
 	fern = botanist._models(preload("res://assets/meadow/Fern_1.gltf"), "herb", true)[0]
 	trees.append(botanist._models(preload("res://assets/meadow/CommonTree_1.gltf"), "tree", true)[0])
 	trees.append(botanist._models(preload("res://assets/meadow/CommonTree_5.gltf"), "tree", true)[0])
 	trees.append(botanist._models(preload("res://assets/meadow/TwistedTree_3.gltf"), "tree", true)[0])
+	for mesh in trees + [pine, fern]:
+		model_heights[mesh] = mesh.get_aabb().end.y
 	botanist.grove.free()
 	botanist.shrubs.free()
 	botanist.herbs.free()
 
+func _exit_tree() -> void:
+	_drain()
+
+func _drain() -> void:
+	for layer in layers:
+		layer.clear()
+	for patch: Patch in grass_jobs.values():
+		WorkerThreadPool.wait_for_task_completion(patch.task)
+	grass_jobs.clear()
+
 func set_quality(level: int) -> void:
-	grass_radius = level + 2
+	_drain()
+	first_frame = true
+	base_scale = get_viewport().scaling_3d_scale if is_inside_tree() else 1.0
+	grass_radius = [2, 3, 3][level]
 	tree_radius = level + 3
-	grid_size = [12, 18, 22][level]
-	grass_color.set_shader_parameter("sight", float(grass_radius - 0.3) * GRASS_TILE)
+	grid_size = [13, 19, 24][level]
+	var sight: float = [12.5, 19.0, 25.0][level]
+	grass_color.set_shader_parameter("sight", sight)
+	for layer in layers:
+		layer.configure(level, sight)
+		sight = layer.reach
 	for batch: Pieces in grass_cells.values():
 		batch.queue_free()
 	for batch: Pieces in tree_cells.values():
 		batch.queue_free()
+	grass_bounds.clear()
 	grass_cells.clear()
 	tree_cells.clear()
 	grass_center = Vector2i.MAX
 	tree_center = Vector2i.MAX
 
 func populate() -> void:
-	var point := Vector2(hero.position.x, hero.position.z)
+	var camera := get_viewport().get_camera_3d()
+	var eye := camera.global_position if camera else hero.global_position
+	var point := Vector2(eye.x, eye.z)
 	var grass_tile := Vector2i((point / GRASS_TILE).floor())
 	var tree_tile := Vector2i((point / TREE_TILE).floor())
 	if grass_tile != grass_center:
+		waiting = false
 		grass_center = grass_tile
-		_refresh(grass_tile, grass_radius, GRASS_TILE, grass_cells, grass_queue)
+		for key: Vector2i in grass_bounds.keys():
+			var offset := (key - grass_center).abs()
+			if maxi(offset.x, offset.y) > grass_radius:
+				grass_bounds.erase(key)
+		_refresh(grass_tile, grass_radius, GRASS_TILE, grass_cells, grass_queue, grass_jobs)
 	if tree_tile != tree_center:
+		waiting = false
 		tree_center = tree_tile
-		_refresh(tree_tile, tree_radius, TREE_TILE, tree_cells, tree_queue)
+		_refresh(tree_tile, tree_radius, TREE_TILE, tree_cells, tree_queue, {})
 	grass_color.set_shader_parameter("explorer", hero.position)
-	if not grass_queue.is_empty():
-		_grass(grass_queue.pop_front())
+	_collect(grass_jobs, grass_center, grass_radius, _show_grass)
 	if not tree_queue.is_empty():
 		_trees(tree_queue.pop_front())
+	if mobile:
+		var pressure := clampf((base_scale - get_viewport().scaling_3d_scale) / (base_scale * 0.21), 0.0, 1.0)
+		layers[0].set_density(1.0 - 0.31 * pressure)
+		layers[1].set_density(1.0 - 0.48 * pressure)
+	var pending := false
+	for layer in layers:
+		var tile := Vector2i((point / layer.width).floor())
+		if tile != layer.center:
+			waiting = false
+			layer.center = tile
+			layer.last_eye = Vector3.INF
+			_refresh(tile, layer.radius, layer.width, layer.cells, layer.queue, layer.jobs)
+		_collect(layer.jobs, tile, layer.radius, layer.display)
+		pending = pending or not layer.queue.is_empty() or not layer.jobs.is_empty()
+	if not pending and grass_queue.is_empty():
+		waiting = grass_jobs.is_empty()
+		return
+	var view := camera.global_basis.z if camera else Vector3.ZERO
+	var size := get_viewport().get_visible_rect().size
+	if (waiting and camera and last_eye.distance_squared_to(eye) < 0.16
+			and view.dot(last_view) > 0.99996 and is_equal_approx(last_fov, camera.fov) and size == last_size):
+		return
+	var count := 2 if mobile else 4
+	var grass_planes := _ground_frustum(camera) if camera and (pending or not grass_queue.is_empty()) else []
+	var work := _schedule(grass_jobs, grass_queue, grass_center, GRASS_TILE, grass_planes, count, _grass, _show_grass)
+	for layer in layers:
+		if layer.needs_scan(eye, view, Vector3(size.x, size.y, camera.fov if camera else 0.0)):
+			if _schedule(layer.jobs, layer.queue, layer.center, layer.width, grass_planes, 1, layer.prepare, layer.display):
+				layer.last_eye = Vector3.INF
+		work += layer.jobs.size()
+	first_frame = false
+	waiting = work == 0 and grass_jobs.is_empty()
+	if waiting and camera:
+		last_eye = eye
+		last_view = view
+		last_fov = camera.fov
+		last_size = size
 
-func _refresh(center: Vector2i, radius: int, width: float, cells: Dictionary, queue: Array[Vector2i]) -> void:
+func _schedule(jobs: Dictionary, queue: Array[Vector2i], center: Vector2i, width: float,
+		planes: Array, slots: int, prepare: Callable, display: Callable) -> int:
+	var submitted := 0
+	while jobs.size() < slots and not queue.is_empty():
+		var key := _next_visible(queue, center, width, planes)
+		if key == Vector2i.MAX:
+			break
+		var patch := Patch.new(key)
+		if key == center and first_frame and width == GRASS_TILE:
+			prepare.call(patch)
+			display.call(patch)
+		else:
+			patch.task = WorkerThreadPool.add_task(prepare.bind(patch))
+			jobs[key] = patch
+		submitted += 1
+	return submitted
+
+func _collect(jobs: Dictionary, center: Vector2i, radius: int, display: Callable) -> void:
+	for key: Vector2i in jobs.keys():
+		var patch: Patch = jobs[key]
+		if not WorkerThreadPool.is_task_completed(patch.task):
+			continue
+		WorkerThreadPool.wait_for_task_completion(patch.task)
+		jobs.erase(key)
+		var offset := (key - center).abs()
+		if maxi(offset.x, offset.y) <= radius:
+			display.call(patch)
+
+func _next_visible(queue: Array[Vector2i], center: Vector2i, width: float, planes: Array) -> Vector2i:
+	for i in queue.size():
+		var key := queue[i]
+		if key == center or planes.is_empty() or _in_view(key, width, planes):
+			queue.remove_at(i)
+			return key
+	return Vector2i.MAX
+
+func _ground_frustum(camera: Camera3D) -> Array[Plane]:
+	var pose := camera.global_transform.orthonormalized()
+	pose.origin += pose.basis.x * camera.h_offset + pose.basis.y * camera.v_offset
+	var projection := camera.get_camera_projection()
+	var planes: Array[Plane] = []
+	for i in 6:
+		planes.append(pose * projection.get_projection_plane(i))
+	return planes
+
+func _patch_bounds(key: Vector2i) -> AABB:
+	if grass_bounds.has(key):
+		return grass_bounds[key]
+	var origin := Vector2(key) * GRASS_TILE
+	const STEP := Terrain.SPACING * Terrain.TERRAIN_STEP
+	var start := (origin / STEP).floor()
+	var end := ((origin + Vector2.ONE * GRASS_TILE) / STEP).ceil()
+	var low := INF
+	var high := -INF
+	for z in range(int(start.y), int(end.y) + 1):
+		for x in range(int(start.x), int(end.x) + 1):
+			var y := land.surface_height_at(x * STEP, z * STEP)
+			low = minf(low, y)
+			high = maxf(high, y)
+	var bounds := AABB(Vector3(origin.x, low, origin.y), Vector3(GRASS_TILE, high - low, GRASS_TILE)).grow(1.55)
+	grass_bounds[key] = bounds
+	return bounds
+
+func _in_view(key: Vector2i, width: float, planes: Array) -> bool:
+	if width == GRASS_TILE:
+		var box := _patch_bounds(key)
+		for plane: Plane in planes:
+			if plane.distance_to(box.get_center()) > plane.normal.abs().dot(box.size * 0.5):
+				return false
+		return true
+	var mid := (Vector2(key) + Vector2.ONE * 0.5) * width
+	var extra := 12.0
+	var half := width * 0.5 + extra
+	var center := Vector3(mid.x, land.height_at(mid.x, mid.y) + extra * 0.5, mid.y)
+	var extent := Vector3(half, width * 1.5 + extra, half)
+	for plane: Plane in planes:
+		if plane.distance_to(center) > plane.normal.abs().dot(extent):
+			return false
+	return true
+
+func _refresh(center: Vector2i, radius: int, width: float, cells: Dictionary, queue: Array[Vector2i], jobs: Dictionary) -> void:
 	for key: Vector2i in cells.keys():
 		var offset := (key - center).abs()
 		if maxi(offset.x, offset.y) > radius:
@@ -97,17 +270,14 @@ func _refresh(center: Vector2i, radius: int, width: float, cells: Dictionary, qu
 	for z in range(maxi(center.y - radius, 0), mini(center.y + radius, upper) + 1):
 		for x in range(maxi(center.x - radius, 0), mini(center.x + radius, upper) + 1):
 			var key := Vector2i(x, z)
-			if not cells.has(key):
+			if not cells.has(key) and not jobs.has(key):
 				queue.append(key)
 	queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return (a - center).length_squared() < (b - center).length_squared())
 
-func _grass(cell: Vector2i) -> void:
-	var batch := Pieces.new()
-	add_child(batch)
-	grass_cells[cell] = batch
+func _grass(batch: Patch) -> void:
+	var cell := batch.cell
 	var origin := Vector2(cell) * GRASS_TILE
-	batch.position = Vector3(origin.x, 0, origin.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell)
 	var width := GRASS_TILE / grid_size
@@ -145,9 +315,16 @@ func _grass(cell: Vector2i) -> void:
 				continue
 			if n.y < 0.81 or path > rng.randf_range(0.35, 0.61) or y < 1.12 or rng.randf() > spread:
 				continue
-			var sun := 0.38 + 0.32 * cover + rng.randf_range(-0.16, 0.16)
-			var color: Color = Terrain.SWATCHES[biome].lerp(Color("a7ac3c"), sun)
-			var scale := rng.randf_range(0.44, 0.86) * (0.92 + cover * 0.20)
+			var band := sin(p.x * 0.63 + p.y * 0.37 + 1.8 * cover) * cos(p.y * 0.71 - p.x * 0.16)
+			var sun := clampf(0.40 + 0.42 * cover + 0.23 * band + rng.randf_range(-0.13, 0.13), 0, 1)
+			var color := Color("426e36").lerp(Color("b4bf39"), sun)
+			var light := smoothstep(-0.56, 0.55, band * 0.62 + cover + 0.15)
+			color = color.lerp(Color("265d48"), 0.27 * (1.0 - light))
+			var scale := rng.randf_range(0.58, 0.94) * (0.94 + band * 0.17)
+			if biome == 4:
+				color = color.lerp(Color("326d42"), 0.38)
+			elif biome == 5:
+				color = color.lerp(Color("52765c"), 0.6)
 			if biome == 2:
 				color = Color("aeb078").lerp(Color("747d45"), spread * 0.46)
 				scale *= 0.68
@@ -155,40 +332,93 @@ func _grass(cell: Vector2i) -> void:
 				color = Color("7d7d4c").lerp(Color("c1a066"), sun)
 				scale *= 0.60
 			scale *= lerpf(1.0, 0.43, smoothstep(0.07, 0.51, path))
+			color = color.lerp(Color("347352"), 0.38 * smoothstep(0.1, 0.83, -cover))
 			var base := Vector3(offset.x, y - 0.033, offset.y)
 			var yaw := Basis(Quaternion(Vector3.UP, n)) * Basis(Vector3.UP, rng.randf() * TAU)
-			var size := rng.randf_range(0.91, 1.21)
+			var size := rng.randf_range(1.18, 1.42) * (1.25 if grid_size == 13 else 1.0)
 			batch.put(grass_mesh, base, Vector3(size, scale, size), color, yaw)
-			# Small coherent drifts, with different species on adjacent banks.
-			var drift := sin(p.x * 0.79 + p.y * 0.37) * cos(p.y * 0.97 - p.x * 0.22)
-			var bloom := 0.021 + 0.53 * smoothstep(0.41, 0.85, drift)
-			if biome == 3 and (meadow or pass_meadow):
-				bloom = 0.071 + 0.63 * smoothstep(0.14, 0.81, drift)
-				if grid_size > 12 and path < 0.2 and absf(drift) > 0.64:
-					var tint := Color("fffaed") if drift > 0 else Color("edce59")
-					for step in (2 if grid_size == 22 else 1):
-						var shift := Vector3(0.11, 0, 0.13 if step == 0 else -0.14)
-						batch.put(flower_mesh, base + yaw * shift, Vector3.ONE * (0.68 + step * 0.17), tint, yaw)
-			if biome in [3, 4] and path < 0.37 and rng.randf() < bloom:
-				var purple := sin(p.x * 0.31 + p.y * 0.39) > 0.54
-				var petals := Color("c8a4f6") if purple else (Color("ffcc35") if cover < -0.21 else Color("fffdee"))
-				var flower_scale := clampf(scale * 1.14, 0.66, 1.06)
-				batch.put(spires if purple else flower_mesh, base, Vector3.ONE * flower_scale, petals, yaw)
-			# Scatter broad fronds where the verge blends into the forest floor.
+			if biome not in [3, 4] or path > 0.30:
+				continue
+			var drift := sin(p.x * 0.97 + p.y * 0.52 + band) * cos(p.y * 1.17 - p.x * 0.39 + cover)
+			var lush := meadow or pass_meadow
+			var bloom := 0.015 + (0.46 if lush else 0.29) * smoothstep(0.43, 0.91, absf(drift))
+			if rng.randf() < bloom:
+				var purple := drift < -0.71 and band > 0.10 and cover < 0.12
+				var petals := Color("ffd34a") if band < -0.57 else Color("fffae8")
+				if purple:
+					petals = Color("b28adb").lerp(Color("e4acd8"), rng.randf() * 0.67)
+				var count := 2 if not purple and absf(drift) > 0.79 and grid_size > 13 else 1
+				for j in count:
+					var shift := yaw * Vector3(j * 0.16, 0, j * 0.074)
+					var flower_scale := clampf(scale * 0.67 + rng.randf_range(0.24, 0.50), 0.70, 1.09)
+					batch.put(spires if purple else flower_mesh, base + shift, Vector3.ONE * flower_scale, petals, yaw)
+			if path < 0.08 and cover < -0.35 and drift > 0.53 and rng.randf() < 0.14:
+				batch.put(bush, base, Vector3.ONE * rng.randf_range(0.64, 1.07), Color("effac7"), yaw)
 			if biome == 4 and drift < -0.64 and path < 0.22 and rng.randf() < 0.19:
 				var height := rng.randf_range(0.31, 0.77)
-				batch.put(fern, base, Vector3.ONE * height / fern.get_aabb().end.y, Color("e0ef9a"), yaw)
-	if grid_size > 12 and batch.groups.has(grass_mesh):
+				batch.put(fern, base, Vector3.ONE * height / float(model_heights[fern]), Color("e0ef9a"), yaw)
+	_trail_edges(batch, origin, rng)
+	if grid_size > 13 and batch.groups.has(grass_mesh):
 		batch.groups[close_grass] = batch.groups[grass_mesh]
-	batch.finish((grass_radius + 0.5) * GRASS_TILE, false)
-	if grid_size > 12:
-		for node in batch.get_children():
-			if node is not MultiMeshInstance3D:
+
+func _trail_edges(batch: Patch, origin: Vector2, rng: RandomNumberGenerator) -> void:
+	const BANKS := [
+		Vector2(2763.5, 1876.6), Vector2(2766.8, 1877.0), Vector2(2755.1, 1873.9),
+		Vector2(2763.3, 1871.7), Vector2(2754.6, 1867.0), Vector2(2766.6, 1865.9), Vector2(2772.2, 1851.8),
+		Vector2(575.6, 1106.9), Vector2(583.1, 1108.1), Vector2(584.2, 1102.1),
+		Vector2(1032.1, 1394.8), Vector2(1039.0, 1395.3), Vector2(1033.2, 1402.6),
+		Vector2(983.3, 538.1), Vector2(990.1, 530.9), Vector2(995.6, 533.2),
+		Vector2(2123.7, 2533.7), Vector2(2115.6, 2533.1), Vector2(2127.9, 2529.6)
+	]
+	for center: Vector2 in BANKS:
+		if not Rect2(origin, Vector2.ONE * GRASS_TILE).grow(1.5).has_point(center):
+			continue
+		rng.seed = hash(center)
+		for i in 15:
+			var theta := i * 2.39996 + rng.randf_range(-0.24, 0.24)
+			var point := center + Vector2.from_angle(theta) * sqrt(i / 14.0) * 1.42
+			var size := rng.randf_range(0.64, 0.99)
+			if Vector2i((point / GRASS_TILE).floor()) != batch.cell:
 				continue
+			if land.trail_at(point.x, point.y) > 0.30 or land.normal_at(point.x, point.y).y < 0.80:
+				continue
+			var local := point - origin
+			var base := Vector3(local.x, land.surface_height_at(point.x, point.y) - 0.032, local.y)
+			var yaw := Basis(Vector3.UP, theta)
+			if i < 3:
+				batch.put(bush, base, Vector3.ONE * size * (1.14 if i == 0 else 0.78), Color("e5f5c9"), yaw)
+			else:
+				var purple := i == 5 or (i == 9 and center.x > 2000.0)
+				batch.put(spires if purple else flower_mesh, base, Vector3.ONE * size,
+					Color("c296db") if purple else Color("fff6df"), yaw)
+
+func _show_grass(patch: Patch) -> void:
+	var batch := Pieces.new()
+	add_child(batch)
+	grass_cells[patch.cell] = batch
+	var origin := Vector2(patch.cell) * GRASS_TILE
+	batch.position = Vector3(origin.x, 0, origin.y)
+	batch.groups = patch.groups
+	var sight: float = grass_color.get_shader_parameter("sight")
+	batch.finish(0, false)
+	var shared := AABB()
+	for node in batch.get_children():
+		if node is MultiMeshInstance3D and node.multimesh.mesh in [grass_mesh, close_grass]:
+			var bounds: AABB = node.get_aabb()
+			shared = bounds if not shared.has_volume() else shared.merge(bounds)
+	for node in batch.get_children():
+		if node is not MultiMeshInstance3D:
+			continue
+		node.extra_cull_margin = 0.44
+		if shared.has_volume() and node.multimesh.mesh in [grass_mesh, close_grass]:
+			node.custom_aabb = shared
+		var half: Vector3 = (node.custom_aabb if node.custom_aabb.has_volume() else node.get_aabb()).size * 0.5
+		node.visibility_range_end = sight + half.length()
+		if grid_size > 13:
 			if node.multimesh.mesh == grass_mesh:
-				node.visibility_range_begin = 14.0
+				node.visibility_range_begin = 11.5
 			elif node.multimesh.mesh == close_grass:
-				node.visibility_range_end = 14.0
+				node.visibility_range_end = 11.5
 
 func _trees(cell: Vector2i) -> void:
 	var batch := Pieces.new()

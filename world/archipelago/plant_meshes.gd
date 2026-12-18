@@ -79,61 +79,117 @@ static func boulder() -> ArrayMesh:
 	mesh.generate_normals()
 	return mesh.commit()
 
-static func sward(source: Mesh, material: Material) -> ArrayMesh:
-	# The curved tuft supplies the long blades. Narrow paired edges and add a
-	# shorter layer between them without another MultiMesh or alpha test.
-	var arrays := source.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var pairs := {}
-	for i in vertices.size():
-		if pairs.has(uv[i]):
-			var j: int = pairs[uv[i]]
-			var mid := vertices[i].lerp(vertices[j], 0.5)
-			vertices[i] = vertices[i].lerp(mid, 0.34)
-			vertices[j] = vertices[j].lerp(mid, 0.34)
-		else:
-			pairs[uv[i]] = i
-	for i in 14:
-		var a := i * 2.39996
-		var ray := Vector3(cos(a), 0, sin(a))
-		var across := ray.cross(Vector3.UP) * (0.017 + 0.008 * sin(i * 1.35))
-		var base := ray * (0.23 + 0.071 * cos(i * 2.2)) - Vector3.UP * 0.06
-		var tip := base + ray * 0.107 + Vector3.UP * (0.385 + 0.11 * sin(i * 4.4))
-		var start := vertices.size()
-		var hue := 0.03 + 0.27 * (i % 5) / 4.0
-		vertices.append_array([base - across, base + across, tip])
-		uv.append_array([Vector2(hue, 0), Vector2(hue, 0), Vector2(hue, 0.90)])
-		indices.append_array([start, start + 1, start + 2])
-	var data := []
-	data.resize(Mesh.ARRAY_MAX)
-	data[Mesh.ARRAY_VERTEX] = vertices
-	data[Mesh.ARRAY_TEX_UV] = uv
-	data[Mesh.ARRAY_INDEX] = indices
-	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
-	result.surface_set_material(0, material)
-	return result
-
-static func spire(material: Material) -> ArrayMesh:
+static func _plant(material: Material) -> SurfaceTool:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_material(material)
-	for axis in [Vector3.RIGHT, Vector3.BACK]:
-		_flower_face(mesh, -axis * 0.012, axis * 0.012, Vector3(0.033, 0.74, 0), -1)
-		_flower_face(mesh, Vector3.UP * 0.29, Vector3.UP * 0.44, axis * 0.15 + Vector3.UP * 0.40, -1)
-	for row in 6:
-		var y := 0.37 + row * 0.065
-		var radius := 0.095 - row * 0.010
+	return mesh
+
+static func _point(mesh: SurfaceTool, p: Vector3, kind: float, rise: float, tone := 1.0) -> void:
+	mesh.set_uv(Vector2(kind, rise))
+	mesh.set_color(Color(tone, tone, tone))
+	mesh.add_vertex(p)
+
+static func sward(material: Material, close: bool) -> ArrayMesh:
+	var mesh := _plant(material)
+	for i in (26 if close else 10):
+		var angle := i * 2.39996
+		var ray := Vector3(cos(angle), 0, sin(angle))
+		var side := ray.cross(Vector3.UP)
+		var base := ray * (0.055 + 0.205 * fmod(i * 0.38197, 1.0)) - Vector3.UP * 0.055
+		var h := 0.51 + 0.12 * cos(i * 4.4) + 0.048 * sin(i * 1.7)
+		var along := Vector3.UP * h
+		var arc := ray * (0.17 + 0.079 * sin(i * 3.8)) + side * 0.062
+		var tip := base + along + arc
+		var spread := side * (0.032 + 0.009 * sin(i * 1.35))
+		var hue := 0.09 + 0.24 * (i % 5) / 4.0
+		if close and i < 10:
+			var mid := base + along * 0.54 + arc * 0.26
+			var wing := spread * 0.80 + ray * 0.01
+			for v: Vector3 in [base - spread, base + spread, mid - wing, mid - wing, base + spread, mid + wing, mid - wing, mid + wing, tip]:
+				_point(mesh, v, hue, clampf((v.y + 0.055) / h, 0.0, 1.0))
+		else:
+			var wide := spread * (1.02 if close else 2.18)
+			_point(mesh, base - wide, hue, 0.0)
+			_point(mesh, base + wide, hue, 0.0)
+			_point(mesh, tip, hue, 1.0)
+	mesh.index()
+	return mesh.commit()
+
+static func _stalk(mesh: SurfaceTool, a: Vector3, b: Vector3, width: float) -> void:
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
+		var side := axis * width
+		_flower_face(mesh, a - side, a + side, b - side * 0.54, -1)
+		_flower_face(mesh, b - side * 0.54, b + side * 0.54, a + side, -1)
+
+static func daisy(material: Material) -> ArrayMesh:
+	var mesh := _plant(material)
+	var hub := Vector3(0.061, 0.57, 0.023)
+	_stalk(mesh, Vector3.DOWN * 0.04, hub, 0.007)
+	for i in 3:
+		var yaw := Basis(Vector3.UP, i * 2.40)
+		var knot := hub * (0.32 + 0.13 * i)
+		var end := knot + yaw.x * 0.12 + Vector3.UP * 0.094
+		_flower_face(mesh, knot, end, knot.lerp(end, 0.54) + yaw.z * 0.032, -1)
+		_flower_face(mesh, knot, end, knot.lerp(end, 0.54) - yaw.z * 0.032, -1)
+	var axes := Basis(Vector3.RIGHT, 0.36)
+	for i in 7:
+		var angle := i * TAU / 7.0
+		var ray := axes * Vector3(cos(angle), 0, sin(angle))
+		var side := ray.cross(axes.y)
+		var base := hub + ray * 0.012
+		var tip := hub + ray * (0.092 + 0.008 * cos(i * 4.1)) + axes.y * (0.018 + 0.011 * sin(i * 2.3))
+		var mid := base.lerp(tip, 0.67) + axes.y * 0.004
+		var wing := side * 0.024
+		for v: Vector3 in [base, mid - wing, mid + wing, mid - wing, tip - wing * 0.39, mid + wing, mid + wing, tip - wing * 0.39, tip + wing * 0.39]:
+			_point(mesh, v, 1.0, v.y, 0.68 if v == base else 1.0)
+		var rim := hub + ray * 0.024 + axes.y * 0.008
+		var next := hub + ray.rotated(axes.y, -TAU / 7.0) * 0.024 + axes.y * 0.008
+		_flower_face(mesh, rim, next, hub + axes.y * 0.021, 2)
+	mesh.index()
+	return mesh.commit()
+
+static func spire(material: Material) -> ArrayMesh:
+	var mesh := _plant(material)
+	var top := Vector3(0.043, 0.68, 0)
+	_stalk(mesh, Vector3.DOWN * 0.03, top, 0.009)
+	for row in 8:
+		var radius := 0.071 - row * 0.005
+		var center := top * (0.47 + row * 0.073)
 		for i in 4:
-			var angle := i * TAU / 4.0 + row * 0.71
+			var angle := i * TAU / 4.0 + row * 0.82
 			var side := Vector3(cos(angle), 0, sin(angle))
-			var center := Vector3(0.046 * y, y, 0)
-			var root := center + side * radius * 0.30
-			var width := side.cross(Vector3.UP) * radius * 0.45
-			var upper := center + side * radius + Vector3.UP * 0.043
-			_flower_face(mesh, root, upper + width, upper - width, 1)
+			var width := side.cross(Vector3.UP) * radius * 0.52
+			var lip := center + side * radius * 0.82 + Vector3.UP * 0.021
+			var bud := center + side * radius * 0.76 + Vector3.UP * 0.057
+			var tip := lip + side * 0.011 + Vector3.UP * 0.014
+			for v: Vector3 in [center, lip + width, tip, center, tip, lip - width, lip + width, bud, tip, tip, bud, lip - width]:
+				_point(mesh, v, 1.0, v.y, (0.51 + row * 0.062) * (1.0 if v == tip else 0.63 if v == center else 0.79))
+	mesh.index()
+	return mesh.commit()
+
+static func shrub(material: Material) -> ArrayMesh:
+	var mesh := _plant(material)
+	for stem in 10:
+		var yaw := Basis(Vector3.UP, stem * 2.39996)
+		var spread := sqrt(stem / 10.0)
+		var tip := yaw.x * spread * 0.58 + Vector3.UP * (0.94 - spread * 0.48 + 0.061 * cos(stem * 2.9))
+		_stalk(mesh, Vector3.DOWN * 0.06, tip, 0.014)
+		for k in 6:
+			var join := tip * (0.34 + k * 0.13)
+			var ray := yaw.x.rotated(Vector3.UP, 2.4 * k)
+			var size := 0.249 + 0.057 * sin(k * 4.1 + stem * 1.2)
+			var delta := (ray + Vector3.UP * (0.32 + 0.39 * sin(k + stem))) * size
+			var end := join + delta
+			var ridge := join + delta * 0.45 + Vector3.UP * 0.043
+			for sign_x: float in [-1.0, 1.0]:
+				var side := ray.cross(Vector3.UP) * size * sign_x
+				var a := join + delta * 0.25 + side * 0.31 + Vector3.UP * 0.017
+				var b := join + delta * 0.62 + side * 0.29 + Vector3.UP * 0.018
+				for v: Vector3 in [join, a, ridge, ridge, a, b, ridge, b, end]:
+					var light := 0.70 + 0.13 * sign_x + 0.09 * cos(k * 5.1 + stem)
+					_point(mesh, v, 3.0, v.y, 1.0 if v == ridge else light)
+	mesh.index()
 	return mesh.commit()
 
 static func _stem(mesh: SurfaceTool, radius: float, height: float, sides: int, tint: Color) -> void:
@@ -154,7 +210,8 @@ static func _face(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: C
 
 static func _flower_face(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, kind: float) -> void:
 	for p: Vector3 in [a, b, c]:
-		mesh.set_uv(Vector2(kind, clampf(p.y / 0.75, 0.0, 1.0)))
+		mesh.set_color(Color.WHITE)
+		mesh.set_uv(Vector2(kind, clampf(p.y, 0.0, 1.0)))
 		mesh.add_vertex(p)
 
 # Opaque broadleaf silhouette for distant cells. Offset crowns share a flared stem.

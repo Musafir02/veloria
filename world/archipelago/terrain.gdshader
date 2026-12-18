@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_disabled;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D trail_mask : filter_linear, repeat_disable;
+uniform sampler2D meadow : filter_linear_mipmap, repeat_enable;
 uniform float wet = 0.0;
 varying vec3 world_position;
 varying vec3 ground_normal;
@@ -39,6 +40,12 @@ void fragment() {
 	sod *= 1.0 + 0.87 * grain.r + 0.39 * clumps.b;
 	float root_layer = 1.0 - smoothstep(2.0, 17.0, length(p - CAMERA_POSITION_WORLD.xz));
 	sod *= mix(vec3(1.0), vec3(0.53, 0.64, 0.58), root_layer);
+	vec3 paint = texture(meadow, p * (1.0 / 52.0) + field.rg * 0.063).rgb;
+	float drift = smoothstep(-0.25, 0.18, clumps.b + field.g + 0.22 * grain.r);
+	float meadow_fade = smoothstep(8.0, 27.0, length(world_position - CAMERA_POSITION_WORLD)) * smoothstep(0.80, 0.94, n.y);
+	vec3 grasses = sod * mix(vec3(0.53,0.75,0.74), vec3(1.06,1.14,0.72), drift) * (0.64 + 0.78 * paint.r);
+	grasses += vec3(0.96,0.9,0.73) * paint.g + vec3(1.0,0.63,0.03) * paint.b;
+	sod = mix(sod, grasses, meadow_fade);
 	vec3 base = mix(COLOR.rgb * (0.93 + grain.g * 0.32 + patch * 0.34), sod, turf);
 	base = mix(base, vec3(0.54, 0.63, 0.72) * (0.86 + 0.34 * patch + 0.26 * grain.g), snow);
 	float heather = snow * (1.0 - smoothstep(580.0, 609.0, world_position.y))
