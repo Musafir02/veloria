@@ -19,7 +19,6 @@ var sanctuaries := preload("res://world/archipelago/sanctuaries.gd").new()
 var sites: Dictionary
 var crystal: ArrayMesh
 var glowing_crystal: ArrayMesh
-var blade: ArrayMesh
 var rock: ArrayMesh
 var mossy_rock: ArrayMesh
 var worldroot: Mesh
@@ -35,7 +34,6 @@ func build(terrain: Terrain, spawn: Vector3) -> void:
 	var mineral := ShaderMaterial.new()
 	mineral.shader = preload("res://world/archipelago/crystal.gdshader")
 	glowing_crystal.surface_set_material(0, mineral)
-	blade = _faceted([Vector3(0, -0.15, 0.70), Vector3(0, 0.0, 1.0), Vector3(0, 0.87, 1.0), Vector3(0, 1.0, 0.68)], 4)
 	rock = _faceted([Vector3(0.13, -0.38, 0.54), Vector3(-0.13, 0.13, 1.0), Vector3(0.17, 0.52, 0.67)], 7)
 	mossy_rock = Plants.boulder()
 	var lichen := ShaderMaterial.new()
@@ -138,40 +136,42 @@ func _verge(site: Pieces, center: Vector2, size: float) -> void:
 			site.put(sanctuaries.fern, base, Vector3.ONE * scale, Color("e9efa6"), Basis(Vector3.UP, i * 1.9))
 
 func _blade(site: Pieces) -> void:
-	var rake := Basis(Vector3.FORWARD, -0.30) * Basis(Vector3.RIGHT, -0.15)
-	var base := Vector3.DOWN * 1.4
-	site.put(blade, base, Vector3(3.45, 27.2, 0.83), METAL, rake)
-	site.barrier(base + rake * Vector3.UP * 11.5, Vector3(4.0, 23.5, 1.1), rake)
-	site.put(blade, base + rake * Vector3(0, 1.0, 0.74), Vector3(0.51, 22.9, 0.13), DARK, rake)
-	site.put(blade, base + rake * Vector3(0, 1.0, -0.74), Vector3(0.51, 22.9, 0.13), DARK, rake)
-	var guard := base + rake * Vector3.UP * 25.8
-	site.put(rock, guard, Vector3(4.7, 1.95, 1.36), GOLD, rake)
-	for side: float in [-1.0, 1.0]:
-		var wing := guard + rake * Vector3(side * 3.55, 0.3, 0)
-		site.put(rock, wing, Vector3(2.5, 1.65, 1.45), STONE,
-			rake * Basis(Vector3.FORWARD, side * 0.38))
-		site.put(crystal, wing + rake * Vector3(side * 1.35, 0.02, 0), Vector3(0.53, 1.37, 0.73), GOLD, rake)
-	site.put(site.tube, guard + rake * Vector3.UP * 2.78, Vector3(1.31, 4.7, 1.31), WOOD, rake)
-	for i in 8:
-		site.put(site.tube, guard + rake * Vector3.UP * (0.74 + i * 0.59), Vector3(1.42, 0.095, 1.42), DARK, rake)
-	site.put(site.blob, guard + rake * Vector3.UP * 5.2, Vector3(1.64, 1.41, 1.64), GOLD, rake)
-	coast.add_canvas(site, guard + rake * Vector3(0.45, 4.98, 0.10), rake,
-		Vector2(6.7, 1.66), Color("b85237"), true)
-	for i in 9:
-		var offset := Vector2.from_angle(i * 2.399) * (7.0 + i * 2.6)
-		var h := _grade(site, offset.x, offset.y)
-		_stone(site, Vector3(offset.x, h + 0.47, offset.y),
-			Vector3(0.9 + 0.4 * (i % 3), 4.5 - 0.35 * (i % 4), 1.1), STONE.lerp(MOSS, 0.23), i * 0.82)
-		if i % 2 == 0:
-			site.barrier(Vector3(offset.x, h + 0.8, offset.y), Vector3(1.2, 3.0, 1.2))
-	_tree(site, Vector2(-21, 45), 12.8)
-	_verge(site, Vector2(0.15, 60.2), 2.15)
-	_verge(site, Vector2(-9.3, 61.3), 1.5)
-	_tree(site, Vector2(-16, 34), 9.0)
-	_tree(site, Vector2(13, 25), 6.8)
-	_tree(site, Vector2(-18, 56), 12.5)
-	for offset: Vector2 in [Vector2(-19, 56), Vector2(-17, 55), Vector2(1, 51), Vector2(-7, 39), Vector2(16, 31)]:
-		_stone(site, Vector3(offset.x, _grade(site, offset.x, offset.y) - 0.1, offset.y), Vector3(2.5, 1.65, 1.5), STONE.lerp(MOSS, 0.48), offset.y)
+	const SCALE := 0.88
+	var rake := Basis(Vector3.UP, -0.16) * Basis(Vector3.BACK, -0.547) * Basis(Vector3.RIGHT, -0.09)
+	var sword := sanctuaries.carving(preload("res://assets/archipelago/buried_blade.glb"))
+	site.put(sword, Vector3.ZERO, Vector3.ONE * SCALE, Color.WHITE, rake)
+	site.barrier(rake * Vector3.UP * 9.0 * SCALE, Vector3(6.75, 26, 1.36) * SCALE, rake)
+	site.barrier(rake * Vector3.UP * 23.48 * SCALE, Vector3(14, 1.92, 2.2) * SCALE, rake)
+	site.barrier(rake * Vector3.UP * 29.65 * SCALE, Vector3(2.05, 10.8, 1.96) * SCALE, rake)
+	# Two lengths of silk stream from the collar below the open ring.
+	for i in 2:
+		var twist := Basis(Vector3.UP, 0.18 - i * 0.51) * Basis(Vector3.BACK, -0.53 - i * 0.37)
+		coast.add_canvas(site, rake * Vector3(0.57, 32.56, 0.45) * SCALE, twist,
+			Vector2(15.1 - i * 4.3, 1.35 - i * 0.51) * SCALE, Color("df4224"), true)
+
+	var sentinel := sanctuaries.carving(preload("res://assets/archipelago/meadow_sentinel.glb"))
+	# The paired inscriptions face the winding trail. Leave the central fork open.
+	for mark: Vector3 in [Vector3(-7.5, 1.28, 7), Vector3(16, 1.49, 16), Vector3(-10, 0.71, 19),
+			Vector3(14, 0.47, 25), Vector3(-14, 0.43, 33), Vector3(9, 0.76, -7)]:
+		var base := Vector3(mark.x, _grade(site, mark.x, mark.z), mark.z)
+		var axes := Basis(Vector3.UP, -signf(mark.x) * 0.44) * Basis(Vector3.BACK, sin(mark.x) * 0.18)
+		site.put(sentinel, base, Vector3.ONE * mark.y, Color.WHITE, axes)
+		site.barrier(base + axes.y * mark.y * 2.72, Vector3(2.5, 6.2, 1.64) * mark.y, axes)
+		_verge(site, Vector2(mark.x + 1.28, mark.z + 0.52), 1.6 * mark.y)
+	for i in 17:
+		var angle := i * 2.4
+		var offset := Vector2.from_angle(angle) * (2.7 + 1.89 * sin(i * 3.86))
+		var size := 1.23 + 0.67 * cos(i * 1.45)
+		var foot := Vector3(offset.x, _grade(site, offset.x, offset.y) - 0.28, offset.y)
+		site.put(sanctuaries.outcrop, foot, Vector3(1.46, 0.82, 0.87) * size, Color("e5dfb7"),
+			Basis(Vector3.UP, angle) * Basis(Vector3.BACK, 0.4))
+	_tree(site, Vector2(-24, 45), 12.8)
+	_tree(site, Vector2(-25, 29), 7.9)
+	_tree(site, Vector2(24, 23), 7.8)
+	_tree(site, Vector2(-22.4, 58), 17.8)
+	for offset: Vector2 in [Vector2(-22, 56), Vector2(-18, 56), Vector2(1, 51),
+			Vector2(-13, 38), Vector2(16, 31), Vector2(-3, 59), Vector2(3, 63), Vector2(-18.2, 60.8)]:
+		_verge(site, offset, 1.6 + 0.56 * sin(offset.x))
 
 func _skyfall(site: Pieces, altitude: float) -> void:
 	var stone := ShaderMaterial.new()
@@ -180,66 +180,163 @@ func _skyfall(site: Pieces, altitude: float) -> void:
 	stone.set_shader_parameter("relief", preload("res://assets/archipelago/ground_detail.png"))
 	var water := ShaderMaterial.new()
 	water.shader = preload("res://world/archipelago/falls.gdshader")
-	for i in 5:
-		var x := 0.0 if i == 0 else cos(i * 2.4) * (73 + i * 12)
-		var z := 0.0 if i == 0 else sin(i * 2.4) * (63 + i * 10)
-		var level := altitude - i * 12.5
-		var span := 29.0 - i * 3
-		var top := Vector3(x, level, z)
-		var height := 54.0 - i * 5.0
+	var banner := sanctuaries.carving(preload("res://assets/archipelago/skyfall_standard.glb"))
+	var gate := sanctuaries.carving(preload("res://assets/archipelago/skyfall_gate.glb"))
+	_valley_clouds(site, altitude)
+	# Offset, drop below the manifest terrace, radius and keel depth. The satellite
+	# islands step down toward the valley, clear of the northern snow ridge.
+	var shelves := [
+		[Vector2.ZERO, 0, 41, 49], [Vector2(-54, -65), 16, 17, 24],
+		[Vector2(81, -79), 38, 12, 15], [Vector2(21, 87), 38, 20, 28],
+		[Vector2(-82, -6), 77, 18, 26]
+	]
+	for i in shelves.size():
+		var offset: Vector2 = shelves[i][0]
+		var top := Vector3(offset.x, altitude - float(shelves[i][1]), offset.y)
+		var span := float(shelves[i][2])
+		var height := float(shelves[i][3])
 		var island := _isle_mass(span, height, i)
 		island.surface_set_material(0, stone)
 		site.put(island, top, Vector3.ONE, Color.WHITE)
 		site._collide(top, island.create_trimesh_shape(), Basis.IDENTITY)
-		_arch(site, top + Vector3(0, 0, -5), 6.6 - i * 0.64, -1.4 + i * 0.46)
-		# Broken buttresses below the lip and planted ledges break up the cone.
-		for j in 13:
-			var angle := j * TAU / 13.0 + i * 0.24
-			var outward := Vector3(cos(angle), 0, 0.72 * sin(angle))
-			var ledge := top + outward * span * 0.83
-			var width := span * (0.17 + 0.05 * sin(j * 3.8 + i))
-			_stone(site, ledge - Vector3.UP * 1.9, Vector3(width * 1.5, 3.35, width), MOSS, angle)
-			var depth := height * (0.31 + 0.13 * cos(i + j * 2.8))
-			var spur := ledge - Vector3.UP * depth * 0.39 - outward * 1.45
-			var aim := Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, -0.21) * Basis(Vector3.RIGHT, PI)
-			site.put(rock, spur, Vector3(width, depth, width), STONE.lerp(DARK, j * 0.041), aim)
+		var gate_base := top + _shelf(-0.24, 0.27) * span
+		var scale := span * (0.079 if i == 0 else 0.082)
+		var yaw := -1.27 - 0.19 * sin(i * 3.8)
+		_sky_gate(site, gate, gate_base, scale, yaw)
+		if i == 0:
+			site.put(banner, gate_base + Vector3.UP * 3.92 * scale, Vector3.ONE * scale, Color.WHITE,
+				Basis(Vector3.UP, yaw))
+			for j in 3:
+				var plinth := top + _shelf(-0.31, -0.34 + j * 0.19) * span
+				var size := 8.1 + 3.5 * sin(2.6 * j)
+				site.pillar(plinth + Vector3.UP * size * 0.43, 1.19, size, TRIM)
+				site.box(plinth + Vector3.UP * size * 0.94, Vector3(2.78, 0.81, 2.78), STONE)
+		_cliff_fins(site, top, span, height, i)
+		_terrace_ruins(site, top, span, i)
+		if i != 2:
+			_cascade(site, water, top, span, height, i)
+	_overlook(site, gate)
+
+func _valley_clouds(site: Pieces, altitude: float) -> void:
+	var mist := MeshInstance3D.new()
+	var sheet := PlaneMesh.new()
+	sheet.size = Vector2(670, 490)
+	var clouds := ShaderMaterial.new()
+	clouds.shader = preload("res://world/archipelago/cloud_bank.gdshader")
+	clouds.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
+	mist.mesh = sheet
+	mist.name = "ValleyClouds"
+	mist.material_override = clouds
+	mist.position = Vector3(164, altitude - 135, 89)
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mist.visibility_range_end = 750.0
+	site.add_child(mist)
+
+func _cliff_fins(site: Pieces, top: Vector3, span: float, height: float, i: int) -> void:
+	# Split basalt fins merge into the taper below each shelf.
+	for j in 17:
+		var angle := j * TAU / 17.0 + i * 0.24
+		var outward := _shelf(0.65 * cos(angle), 1.17 * sin(angle))
+		var ledge := top + outward * span * 0.83
+		var width := span * (0.11 + 0.056 * sin(j * 3.8 + i))
+		_stone(site, ledge - Vector3.UP * 1.67, Vector3(width * 1.5, 2.53, width), MOSS, angle)
+		var depth := height * (0.185 + 0.125 * cos(i + j * 2.8))
+		var aim := Basis(Vector3.UP, -angle) * Basis(Vector3.BACK, -0.36)
+		site.put(sanctuaries.outcrop, ledge - Vector3.UP * depth - outward * depth * 0.41,
+			Vector3(width, depth, width * 0.84), Color("869dc0"), aim)
+		if j % 5 == 1:
+			var chip := top + outward * span * 1.21 - Vector3.UP * depth * 1.5
+			site.put(sanctuaries.outcrop, chip, Vector3(0.29, 0.48, 0.29) * width, Color("b1b9c9"), aim)
+
+func _terrace_ruins(site: Pieces, top: Vector3, span: float, i: int) -> void:
+	for side: float in [-1.0, 1.0]:
+		var ruin := top + _shelf(-0.27, side * 0.66) * span - Vector3.UP * 0.34
+		_arch(site, ruin, span * 0.159, side * 0.27 - 1.24)
+		for k in 7:
+			var angle := (k + 0.5) * 0.39
+			var pine_base := top + _shelf(cos(angle) * 0.48, sin(angle) * 0.94 * side) * span
+			var tree_size := 4.2 + sin(k * 4.5 + i) * 2.1
+			site.put(alpine_tree, pine_base - Vector3.UP * 0.58, Vector3.ONE * tree_size, Color.WHITE,
+				Basis(Vector3.UP, angle + i))
 		for j in 3:
-			var step := Vector3(-span * (0.41 - j * 0.31), 0, span * 0.36)
-			var tree_height := 7.55 + 1.86 * sin(i * 2.9 + j)
-			site.put(alpine_tree, top + step - Vector3.UP * 0.38, Vector3.ONE * tree_height,
-				Color.WHITE, Basis(Vector3.UP, i + j))
-			var ruin := top + Vector3(span * (j - 1) * 0.35, 0, -span * 0.41)
-			site.pillar(ruin + Vector3.UP * 1.13, 0.65, 2.7, TRIM)
-		var fall := MeshInstance3D.new()
-		var ribbons := QuadMesh.new()
-		ribbons.size = Vector2(5.4 - i * 0.47, height * 1.1)
-		ribbons.subdivide_depth = 15
-		fall.mesh = ribbons
-		fall.material_override = water
-		fall.position = top + Vector3(-span * 0.93, -height * 0.55 - 0.36, span * 0.21)
-		fall.rotation.y = -1.34
-		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		site.add_child(fall)
-	# This lower ruin frames the first view up toward the suspended terraces.
-	var overlook := Vector3(-164, _grade(site, -164, 0), 0)
-	_arch(site, overlook, 2.55, 0.84)
-	for i in 14:
-		var offset := Vector2(-177 + i * 4.1, -19.0 - 5.7 * sin(i * 2.5))
-		var y := _grade(site, offset.x, offset.y)
-		site.put(alpine_tree, Vector3(offset.x, y - 0.22, offset.y),
-			Vector3.ONE * (6.2 + 2.6 * sin(i * 3.6)), Color.WHITE, Basis(Vector3.UP, i))
-	for p: Vector2 in [Vector2(-173, -15), Vector2(-165, -19), Vector2(-161, 4), Vector2(-157, 5)]:
-		_stone(site, Vector3(p.x, _grade(site, p.x, p.y) - 0.23, p.y),
-			Vector3(2.8, 2.5, 2.2), Color("87909c"), p.x)
-	for p: Vector2 in [Vector2(-162, 4), Vector2(-158, 5), Vector2(-153, 0)]:
+			var edge := top + _shelf(0.27 - j * 0.22, side * (0.79 + 0.06 * sin(j))) * span - Vector3.UP * 0.48
+			var size := 6.52 + 2.32 * sin(j * 1.82 + side + i)
+			site.put(alpine_tree, edge, Vector3.ONE * size, Color.WHITE, Basis(Vector3.UP, j))
+			var pier := edge - Vector3.BACK * side * 1.6
+			site.pillar(pier + Vector3.UP * size * 0.48, 0.61, size, TRIM)
+			site.box(pier + Vector3.UP * size, Vector3(1.65, 0.57, 1.65), STONE)
+
+func _overlook(site: Pieces, gate: Mesh) -> void:
+	# A thawed pass gives a clear west-to-east view under the broken colonnade.
+	var overlook := Vector3(-166, _grade(site, -166, -12), -12)
+	_sky_gate(site, gate, overlook, 1.08, -1.17)
+	for p: Vector2 in [Vector2(-176, -15), Vector2(-165, -19), Vector2(-161, -16),
+			Vector2(-157, -6), Vector2(-169, 9), Vector2(-178, 8), Vector2(-184, -11)]:
+		_verge(site, p, 2.4)
+	for p: Vector2 in [Vector2(-179, -22), Vector2(-165, -22), Vector2(-151, -18),
+			Vector2(-136, -13), Vector2(-146, 15), Vector2(-167, 19)]:
 		var base := Vector3(p.x, _grade(site, p.x, p.y) - 0.32, p.y)
-		site.put(alpine_tree, base, Vector3.ONE * (7.7 + 2.4 * sin(p.x)), Color.WHITE, Basis(Vector3.UP, p.x))
+		site.put(alpine_tree, base, Vector3.ONE * (11.5 + 3.4 * sin(p.x)), Color.WHITE, Basis(Vector3.UP, p.x))
+
+	var fir := Plants.pine(true)
+	for p: Vector3 in [Vector3(-168.5, 16.3, 10.7), Vector3(-157, 7.9, 4), Vector3(-144, 14.9, 12),
+			Vector3(-159, 5.8, -5), Vector3(-149, 9.3, -7), Vector3(-150, 7.3, 19)]:
+		var foot := Vector3(p.x, _grade(site, p.x, p.z) - 0.18, p.z)
+		site.put(fir, foot, Vector3.ONE * p.y, Color.WHITE, Basis(Vector3.UP, p.z))
+		site.barrier(foot + Vector3.UP * p.y * 0.15, Vector3(0.052, 0.3, 0.052) * p.y)
+	# An asymmetric broken wall and a rocky shoulder flank the trail.
+	for j in 6:
+		var z := -8.3 + j * 0.98
+		var x := -166.0 + j * 0.36
+		var base := Vector3(x, _grade(site, x, z), z)
+		for row in (3 if j == 4 else 2 if j < 2 else 1):
+			site.box(base + Vector3.UP * (0.18 + row * 0.54), Vector3(1.19, 0.58, 1.01),
+				STONE.lerp(TRIM, 0.5 + sin(j + row) * 0.4), true, 0.34)
+		if j == 4:
+			site.box(base + Vector3.UP * 1.72, Vector3(1.51, 0.32, 1.38), MOSS, false, 0.34)
+	for j in 9:
+		var x := -174.0 + j * 1.8
+		var z := 8.7 + 1.29 * sin(j * 1.9)
+		var base := Vector3(x, _grade(site, x, z) - 0.54, z)
+		site.put(sanctuaries.outcrop, base, Vector3(2.4, 2.58 + sin(j * 1.6), 2.08),
+			Color("dbd4bd"), Basis(Vector3.UP, j))
+
+# The stepped grass shelf rises to the east. Its rim, rocks and ruins share this grade.
+func _shelf(x: float, z: float) -> Vector3:
+	return Vector3(x, 0.36 * x + 0.096 * z, z)
+
+func _sky_gate(site: Pieces, mesh: Mesh, point: Vector3, size: float, yaw: float) -> void:
+	var axes := Basis(Vector3.UP, yaw)
+	site.put(mesh, point, Vector3.ONE * size, Color.WHITE, axes)
+	for side: float in [-1.0, 1.0]:
+		var leg := point + axes * Vector3(2.78 * side, 1.91, 0) * size
+		site.barrier(leg, Vector3(1.58, 5.94, 1.73) * size, axes)
+	for j in 7:
+		var angle := (j + 0.5) * PI / 7.0
+		var center := Vector3(2.8 * cos(angle), 4.88 + 2.8 * sin(angle), 0)
+		site.barrier(point + axes * center * size, Vector3(1.4, 1.38, 1.64) * size,
+			axes * Basis(Vector3.BACK, angle))
+
+func _cascade(site: Pieces, water: Material, top: Vector3, span: float, depth: float, index: int) -> void:
+	# The upper lip curls out over the rocks before separating into mist.
+	var fall := MeshInstance3D.new()
+	var ribbon := QuadMesh.new()
+	var length := depth * 1.31
+	ribbon.size = Vector2(maxf(3.5, span * 0.126), length)
+	ribbon.subdivide_depth = 28
+	fall.mesh = ribbon
+	fall.material_override = water
+	var lip := _shelf(-0.53, -0.14) if index == 0 else _shelf(-0.49, 0.41)
+	fall.position = top + lip * span - Vector3.UP * length * 0.5
+	fall.rotation.y = -1.45
+	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	site.add_child(fall)
 
 func _isle_mass(span: float, height: float, seed: int) -> ArrayMesh:
 	# Broken strata flare toward the grass shelf. Long facets taper into separate stone point clusters.
 	var profile := [
-		Vector2(-0.98, 0.09), Vector2(-0.79, 0.22), Vector2(-0.53, 0.44),
-		Vector2(-0.32, 0.66), Vector2(-0.18, 0.72), Vector2(-0.095, 1.0), Vector2(-0.01, 0.91)
+		Vector2(-0.98, 0.09), Vector2(-0.71, 0.33), Vector2(-0.53, 0.62),
+		Vector2(-0.32, 0.78), Vector2(-0.18, 0.88), Vector2(-0.095, 1.0), Vector2(-0.01, 0.91)
 	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 93499 + seed * 173
@@ -258,11 +355,12 @@ func _isle_mass(span: float, height: float, seed: int) -> ArrayMesh:
 		var band: Vector2 = profile[row]
 		for i in SIDES:
 			var theta := TAU * float(i) / SIDES + 0.24 * seed
-			var drift := 0.25 * (1.0 - band.y) * span
+			var drift := 0.155 * (1.0 - band.y) * span
 			var shake := 1 + 0.055 * sin(row * 2.7 + i * 1.96)
-			ring.append(Vector3(cos(theta) * span * band.y * offsets[i] * shake + drift,
-				band.x * height + scars[i] * (0.65 if row == profile.size() - 1 else height * 0.042),
-				sin(theta) * span * 0.72 * band.y * offsets[i] * shake + drift * 0.45))
+			var radius := span * band.y * offsets[i] * shake
+			var point := _shelf(cos(theta) * radius * 0.65 + drift, sin(theta) * radius * 1.17 + drift * 0.45)
+			point.y += band.x * height + scars[i] * (0.34 if row == profile.size() - 1 else height * 0.042)
+			ring.append(point)
 		rings.append(ring)
 	for row in range(rings.size() - 1):
 		for i in SIDES:
@@ -279,7 +377,7 @@ func _isle_mass(span: float, height: float, seed: int) -> ArrayMesh:
 		for vertex: Vector3 in [Vector3.ZERO, rings[-1][i], rings[-1][next]]:
 			mesh.set_color(Color("7b934d").lerp(Color("a5ad61"), 0.42 + 0.36 * scars[i]).srgb_to_linear())
 			mesh.add_vertex(vertex)
-		for vertex: Vector3 in [Vector3(0.24 * span, -height, 0.11 * span), rings[0][next], rings[0][i]]:
+		for vertex: Vector3 in [Vector3(0.155 * span, -height, 0.07 * span), rings[0][next], rings[0][i]]:
 			mesh.set_color(Color("5d6765").srgb_to_linear())
 			mesh.add_vertex(vertex)
 	mesh.generate_normals()
@@ -495,7 +593,7 @@ func _wall(site: Pieces, start: Vector3, end: Vector3, height: float) -> void:
 		site.box(p + Vector3.UP * top, Vector3(length / segments + 0.08, 0.38, 2.28), TRIM, false, yaw)
 
 func _faceted(layers: Array, sides: int) -> ArrayMesh:
-	# offset, height and radius define each ring. Diamond sections give the blade its bevels.
+	# offset, height and radius define each ring.
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_smooth_group(-1)

@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Small opaque meshes for alpine slopes and flower drifts. MultiMesh reuses them per cell.
-static func pine() -> ArrayMesh:
+static func pine(feathered := false) -> ArrayMesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_smooth_group(-1)
@@ -27,6 +27,20 @@ static func pine() -> ArrayMesh:
 			var top := root + Vector3.UP * 0.067
 			var crest := root.lerp(tip, 0.61) + Vector3.UP * 0.013
 			var tint := needles.lightened(0.048 + sin(j * 3.8) * 0.044)
+			if feathered:
+				# Split each nearby bough into paired trailing sprays of needles.
+				for k in 5:
+					var along := 0.27 + k * 0.125
+					var join := top.lerp(tip, along)
+					var bud := top.lerp(tip, along + 0.27)
+					for side: float in [-1.0, 1.0]:
+						var spray := spread * side * (1.15 - 0.13 * k)
+						var end := bud + spray - Vector3.UP * 0.024
+						var edge := join + spray * 0.81 - Vector3.UP * 0.046
+						var green := tint.lightened(0.042 * sin(j * 4.7 + k))
+						_face(mesh, join, edge, end, green)
+						_face(mesh, join, end, bud, green.darkened(0.18))
+						_face(mesh, bud, end, edge, green.darkened(0.28))
 			_face(mesh, top, shoulder - spread, crest, tint)
 			_face(mesh, top, crest, shoulder + spread, tint.darkened(0.12))
 			_face(mesh, crest, shoulder - spread, tip, tint)

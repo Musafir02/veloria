@@ -13,6 +13,28 @@ float star(vec2 p) {
 	return step(0.973, seed) * (1.0 - smoothstep(0.01, 0.15, length(fract(p) - 0.5)));
 }
 
+// A distant snow range beyond the playable map, seen from the high pass.
+// Layer sharp crests over wider foothills and let the valley mist hide their base.
+vec3 alpine_horizon(vec3 sky, vec3 dir, float altitude) {
+	float azimuth = atan(dir.z, dir.x);
+	float y = dir.y + (altitude - 570.0) * 0.00016;
+	float peak = 0.15 - abs(fract(azimuth * 1.65 + 0.95) - 0.5) * 0.25;
+	peak -= 0.048 * abs(sin(azimuth * 22.0)) + 0.018 * abs(sin(azimuth * 53.0));
+	vec3 grain = texture(brush, vec2(azimuth * 1.6, y * 0.8)).rgb - 0.5;
+	peak += grain.r * 0.078;
+	float cut = peak - y;
+	float spine = sin(azimuth * 57.0 + y * 42.0 + grain.g * 3.4);
+	float snow = smoothstep(0.012, 0.08, y + 0.05 * spine + grain.b * 0.24);
+	vec3 cliffs = mix(vec3(0.16, 0.3, 0.51), vec3(0.51, 0.68, 0.85), 0.48 + 0.31 * spine + grain.g);
+	vec3 mountains = mix(cliffs, vec3(0.93, 0.95, 0.98), snow * (0.81 + 0.19 * spine));
+	float hill = 0.025 * sin(15.0 * azimuth) - 0.067 + grain.g * 0.045;
+	mountains = mix(mountains, vec3(0.19, 0.36, 0.42) + grain.r * 0.31, smoothstep(-0.002, 0.002, hill - y));
+	float mist = 1.0 - smoothstep(-0.16, 0.05, y + grain.g * 0.068);
+	mountains = mix(mountains, vec3(0.63, 0.79, 0.94), 0.23 + 0.67 * mist);
+	mountains *= mix(vec3(0.085, 0.12, 0.22), vec3(1.0), daylight);
+	return mix(sky, mountains, smoothstep(-0.002, 0.002, max(cut, hill - y)));
+}
+
 void sky() {
 	float h = max(EYEDIR.y, 0.0);
 	vec2 p = EYEDIR.xz / (0.18 + h);
@@ -51,5 +73,9 @@ void sky() {
 	sky_color += vec3(0.07,0.92,0.68) * ribbon * aurora;
 	sky_color += vec3(1.0,0.84,0.48) * (0.43 * pow(sun,13.0) + 2.0 * smoothstep(0.998,0.999,sun));
 	vec3 lit = mix(sky_color,cloud,edge * smoothstep(0.0,0.136,h));
+	if (archipelago && EYEDIR.y < 0.24 && EYEDIR.x > 0.0 && POSITION.y > 435.0) {
+		float range = smoothstep(435.0, 545.0, POSITION.y) * smoothstep(0.0, 0.42, EYEDIR.x);
+		lit = mix(lit, alpine_horizon(lit, EYEDIR, POSITION.y), range);
+	}
 	COLOR = mix(lit, vec3(0.18,0.25,0.34) * (0.25+daylight) * (0.45+field), storm * 0.8);
 }

@@ -215,6 +215,18 @@ func _show(mesh: ArrayMesh, key: Vector2i) -> MeshInstance3D:
 func _chunk(key: Vector2i, step: int) -> ArrayMesh:
 	return _mesh(_geometry(key, step))
 
+# A sheltered strip of meadow follows the pass below Skyfall's snow line.
+static func skyfall_meadow(p: Vector2) -> float:
+	var distance := ((p - Vector2(996, 536)) / Vector2(57, 33)).length_squared()
+	return 1.0 - smoothstep(0.35, 1.0, distance)
+
+func _ground_color(x: int, z: int) -> Color:
+	var biome := biomes[z * WIDTH + x]
+	var color: Color = SWATCHES[biome]
+	if biome >= 7:
+		color = color.lerp(Color("869545"), skyfall_meadow(Vector2(x, z) * SPACING))
+	return color.srgb_to_linear()
+
 func _geometry(key: Vector2i, step: int) -> Array:
 	var side := QUADS / step + 1
 	var vertex_count := side * side
@@ -238,7 +250,7 @@ func _geometry(key: Vector2i, step: int) -> Array:
 			var border := along_x or col == 0 or col == side - 1
 			var h := _read(x, z)
 			var n := _normal(x, z, HORIZON_STEP if border else step)
-			var tint: Color = SWATCHES[biomes[z * WIDTH + x]].srgb_to_linear()
+			var tint: Color = _ground_color(x, z)
 			if border:
 				# Both LODs describe the same straight line between shared boundary samples.
 				var offset := posmod((x if along_x else z), HORIZON_STEP)
@@ -252,8 +264,8 @@ func _geometry(key: Vector2i, step: int) -> Array:
 					var blend := float(offset) / HORIZON_STEP
 					h = lerpf(_read(x0, z0), _read(x1, z1), blend)
 					n = _normal(x0, z0, HORIZON_STEP).lerp(_normal(x1, z1, HORIZON_STEP), blend).normalized()
-					var start: Color = SWATCHES[biomes[z0 * WIDTH + x0]].srgb_to_linear()
-					var finish: Color = SWATCHES[biomes[z1 * WIDTH + x1]].srgb_to_linear()
+					var start: Color = _ground_color(x0, z0)
+					var finish: Color = _ground_color(x1, z1)
 					tint = start.lerp(finish, blend)
 			positions[vertex] = Vector3(local_x * SPACING, h, local_z * SPACING)
 			normals[vertex] = n

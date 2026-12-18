@@ -135,12 +135,18 @@ func add_canvas(parent: Node3D, origin: Vector3, axes: Basis, size: Vector2, tin
 		var t1 := float(i + 1) / steps
 		for corner: Vector2 in [Vector2(t0, 0), Vector2(t1, 0), Vector2(t0, 1),
 			Vector2(t1, 0), Vector2(t1, 1), Vector2(t0, 1)]:
-			var rip := 0.0
-			if not streamer:
-				rip = maxf(0.0, 0.64 - absf(corner.x - 0.36) * 12.0) + maxf(0.0, 0.49 - absf(corner.x - 0.74) * 14.0)
-			var dip := (0.44 + 0.41 * sin(corner.x * 2.8) + 0.13 * sin(corner.x * 26.0) - rip) * corner.y
-			var p := Vector3(corner.x * size.x, -size.y * dip + 0.15 * corner.x,
-				sin(corner.x * PI) * (0.18 + 0.8 * corner.y))
+			var u := corner.x
+			var p := Vector3(u * size.x, 0, 0)
+			if streamer:
+				var fork := maxf(0.0, (u - 0.75) * 4.0)
+				p.y = -size.y * corner.y * (0.62 + sin(u * PI)) - 0.76 * sin(u * TAU)
+				p.z = 0.81 * sin(u * 9.3) + 0.57 * corner.y
+				p.x += fork * (0.68 - 1.52 * corner.y)
+			else:
+				var rip := maxf(0.0, 0.64 - absf(u - 0.36) * 12.0) + maxf(0.0, 0.49 - absf(u - 0.74) * 14.0)
+				var dip := (0.44 + 0.41 * sin(u * 2.8) + 0.13 * sin(u * 26.0) - rip) * corner.y
+				p.y = -size.y * dip + 0.15 * u
+				p.z = sin(u * PI) * (0.18 + 0.8 * corner.y)
 			mesh.set_uv(corner)
 			mesh.add_vertex(p)
 	var material := fabric.duplicate() as ShaderMaterial

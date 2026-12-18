@@ -148,6 +148,28 @@ func _run() -> void:
 	await _frames(155)
 	Input.action_release("north")
 	_check(hero.position.z < 2476.0 and hero.is_on_floor(), "Tidegate's stone approach stays walkable through the gate")
+	world.travel_to(Vector2(2771.48, 1812.5))
+	await _frames(20)
+	_check(hero.is_on_floor() and hero.position.z > 1818.0 and terrain.trail_at(hero.position.x, hero.position.z) > 0.5,
+		"travel to the Buried Blade clears the embedded sword and lands on the trail")
+	world.travel_to(Vector2(988.16, 529.3))
+	hero.pivot.rotation.y = -1.195
+	await _frames(20)
+	Input.action_press("north")
+	await _frames(190)
+	Input.action_release("north")
+	_check(hero.is_on_floor() and hero.position.x > 999.0, "walk through the Skyfall pass under the carved arch")
+	# Drop through the center of each opening in the canopy onto its actual terrain collider.
+	var summit := Vector3(1160.16, 651.08, 539.06)
+	for offset: Vector3 in [Vector3.ZERO, Vector3(-54, -16, -65), Vector3(81, -38, -79),
+			Vector3(21, -38, 87), Vector3(-82, -77, -6)]:
+		var landing := summit + offset
+		hero.position = landing + Vector3.UP * 3.0
+		hero.velocity = Vector3.ZERO
+		hero.reset_physics_interpolation()
+		await _frames(55)
+		_check(hero.is_on_floor() and hero.position.distance_to(landing) < 0.1,
+			"Skyfall terrace at %s supports a landing" % landing)
 	quit(1 if failures else 0)
 
 func _check_planting() -> void:

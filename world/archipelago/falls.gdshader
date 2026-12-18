@@ -3,21 +3,20 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 
 void vertex() {
 	float drop = UV.y;
-	VERTEX.z += 2.5 * drop + 0.42 * sin(6.0 * drop);
-	VERTEX.x *= 1.0 - 0.19 * drop + 0.4 * smoothstep(0.74, 1.0, drop);
+	// Begin inside the moss lip, then pour over the outside of the shelf.
+	VERTEX.z += 6.8 * (1.0 - exp(-drop * 22.0)) + 2.6 * drop;
+	VERTEX.x *= 1.0 - 0.24 * drop + 0.54 * smoothstep(0.63, 1.0, drop);
 }
 
 void fragment() {
-	vec2 p = UV;
-	float drop = p.y * 8.0 - TIME * 2.4;
-	float ripple = sin(drop * 3.0 + p.x * 7.0) + sin(drop * 1.3 + p.x * 16.0);
-	float edge = abs(p.x - 0.5) + ripple * 0.026;
-	// Continuous core, with the cutout confined to the broken edges of the spray.
-	if (edge > 0.41 + 0.039 * sin(drop * 5.0) - 0.18 * smoothstep(0.86, 1.0, p.y)) {
-		discard;
-	}
-	float filament = sin(p.x * 38.0 + ripple * 0.41);
-	float foam = 0.33 + 0.15 * filament + 0.11 * ripple + 0.32 * smoothstep(0.19, 0.4, edge);
-	foam += 0.44 * smoothstep(0.74, 1.0, p.y);
-	ALBEDO = mix(vec3(0.115, 0.47, 0.66), vec3(0.85, 0.97, 1.0), clamp(foam, 0.0, 1.0));
+	float drop = UV.y * 8.0 - TIME * 2.4;
+	float ripple = sin(drop * 3.0 + UV.x * 7.0) + sin(drop * 1.3 + UV.x * 16.0);
+	float x = UV.x + ripple * 0.013;
+	float edge = abs(x - 0.5);
+	float strand = sin(x * 56.0 + ripple * 0.35) * 0.5 + 0.5;
+	float foam = 0.28 + 0.34 * strand + 0.105 * ripple + 0.29 * smoothstep(0.19, 0.4, edge);
+	foam += 0.42 * smoothstep(0.63, 1.0, UV.y);
+	ALBEDO = mix(vec3(0.105, 0.47, 0.75), vec3(0.87, 0.96, 1.0), clamp(foam, 0.0, 1.0));
+	float mist = smoothstep(0.59 + strand * 0.12, 1.0, UV.y);
+	ALPHA = (1.0 - smoothstep(0.28, 0.5, edge + 0.05 * ripple)) * (1.0 - mist) * 0.94;
 }

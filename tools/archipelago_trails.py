@@ -127,7 +127,10 @@ def main():
     points = {site["id"]: (site["x_m"], site["z_m"]) for site in manifest["landmarks"]}
     mask = bytearray(WIDTH * WIDTH)
     authored_approaches = (
-        [(2758, 1878), (2759, 1863), (2766, 1850), (2765, 1838), (2772, 1829), (2771.48, 1817)],
+        [(957, 540), (970, 535), (980, 535), (985, 534), (990, 529),
+         (994, 527), (1007, 527), (1020, 533), (1039, 543)],
+        [(2758, 1878), (2759, 1863), (2766, 1850), (2764, 1841), (2767, 1835),
+         (2773, 1830), (2771.48, 1817), (2773.44, 1812.5)],
         [(1036, 1396), (1037, 1408), (1040, 1416), (1044, 1425), (1046, 1435)],
         [(1034, 1489), (1034, 1476), (1039, 1459), (1039, 1447)],
         [(575, 1120), (577, 1109), (578, 1100), (580, 1091), (579, 1084), (579, 1077), (579, 1071)],
@@ -139,8 +142,14 @@ def main():
     for start, end in edges:
         path = trail(approach(points[start]), approach(points[end]))
         print(start, end, f"{len(path)} points" if path else "separated by water or steep terrain")
-        if path:
-            paint_route(mask, smooth(path))
+        if not path:
+            continue
+        # The southern routes share one winding path across the sword meadow.
+        if (start, end) == ("M", "O"):
+            path = [(2759, 1863)] + [point for point in path if point[1] >= 1867]
+        elif (start, end) == ("M", "P"):
+            path = [(2758, 1878), (2763, 1885), (2776, 1890)] + [point for point in path if point[1] >= 1897]
+        paint_route(mask, smooth(path))
     (DATA / "trails.bin").write_bytes(zlib.compress(mask, level=9))
 
 if __name__ == "__main__":

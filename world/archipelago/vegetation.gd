@@ -111,6 +111,8 @@ func _grass(cell: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell)
 	var width := GRASS_TILE / grid_size
+	var meadow := origin.distance_squared_to(Vector2(2771, 1848)) < 55.0 * 55.0
+	var pass_meadow := Terrain.skyfall_meadow(origin + Vector2.ONE * GRASS_TILE * 0.5) > 0.3
 	for z in grid_size:
 		for x in grid_size:
 			var offset := (Vector2(x, z) + Vector2(rng.randf(), rng.randf())) * width
@@ -118,6 +120,9 @@ func _grass(cell: Vector2i) -> void:
 			var biome := land.biome_at(p.x, p.y)
 			if biome < 2 or biome == 6:
 				continue
+			# Match the thawed shelf without changing the biome used by weather and the atlas.
+			if biome >= 7 and Terrain.skyfall_meadow(p) > 0.52:
+				biome = 3
 			var alpine := biome >= 7
 			if alpine:
 				var thaw := (sin(p.x * 0.34 + p.y * 0.18) + cos(p.y * 0.53 - p.x * 0.10)) * 0.5
@@ -156,7 +161,15 @@ func _grass(cell: Vector2i) -> void:
 			batch.put(grass_mesh, base, Vector3(size, scale, size), color, yaw)
 			# Small coherent drifts, with different species on adjacent banks.
 			var drift := sin(p.x * 0.79 + p.y * 0.37) * cos(p.y * 0.97 - p.x * 0.22)
-			if biome in [3, 4] and path < 0.37 and rng.randf() < 0.021 + 0.53 * smoothstep(0.41, 0.85, drift):
+			var bloom := 0.021 + 0.53 * smoothstep(0.41, 0.85, drift)
+			if biome == 3 and (meadow or pass_meadow):
+				bloom = 0.071 + 0.63 * smoothstep(0.14, 0.81, drift)
+				if grid_size > 12 and path < 0.2 and absf(drift) > 0.64:
+					var tint := Color("fffaed") if drift > 0 else Color("edce59")
+					for step in (2 if grid_size == 22 else 1):
+						var shift := Vector3(0.11, 0, 0.13 if step == 0 else -0.14)
+						batch.put(flower_mesh, base + yaw * shift, Vector3.ONE * (0.68 + step * 0.17), tint, yaw)
+			if biome in [3, 4] and path < 0.37 and rng.randf() < bloom:
 				var purple := sin(p.x * 0.31 + p.y * 0.39) > 0.54
 				var petals := Color("c8a4f6") if purple else (Color("ffcc35") if cover < -0.21 else Color("fffdee"))
 				var flower_scale := clampf(scale * 1.14, 0.66, 1.06)

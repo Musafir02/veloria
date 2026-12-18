@@ -32,7 +32,8 @@ func _ready() -> void:
 	hero.get_node("Pivot/Arm/Camera").far = 3700.0
 	hero.position = _arrival(START)
 	hero.spawn = hero.position
-	hero.pivot.rotation.y = -0.22
+	hero.pivot.rotation.y = -0.15
+	hero.arm.rotation.x = 0.065
 	hero.reset_physics_interpolation()
 	land.update_nearby(hero.position, Vector3.ZERO)
 	add_child(water)
@@ -131,6 +132,9 @@ func travel_to(point: Vector2) -> void:
 	hero.landing_time = 0.0
 	hero.jump_origin = INF
 	hero.airborne_time = 0.0
+	# The atlas marker is inside the embedded blade. Use the trail below its tip.
+	if point.is_equal_approx(Vector2(2771.48, 1812.5)):
+		point += Vector2(0, 7.5)
 	hero.position = _arrival(point)
 	hero.reset_physics_interpolation()
 	land.update_nearby(hero.position, Vector3.ZERO)

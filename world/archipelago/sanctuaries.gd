@@ -21,27 +21,25 @@ func prepare(terrain: Terrain, botanist: Botanical) -> void:
 	stone.set_shader_parameter("relief", preload("res://assets/archipelago/ground_detail.png"))
 	stone.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	oak = botanist._models(preload("res://assets/meadow/CommonTree_5.gltf"), "tree", true)[0]
-	roots = _carving(preload("res://assets/archipelago/forest_roots.glb"))
-	outcrop = _carving(preload("res://assets/archipelago/weathered_rock.glb"))
-	roots.surface_set_material(0, stone)
-	outcrop.surface_set_material(0, stone)
+	roots = carving(preload("res://assets/archipelago/forest_roots.glb"))
+	outcrop = carving(preload("res://assets/archipelago/weathered_rock.glb"))
 	fern = botanist._models(preload("res://assets/meadow/Fern_1.gltf"), "herb", true)[0]
 	flowers = botanist._models(preload("res://assets/meadow/Bush_Common_Flowers.gltf"), "bush", true)[0]
 
 # Each Sculta assembly is baked to a single indexed surface with vertex tints.
-func _carving(scene: PackedScene) -> Mesh:
+func carving(scene: PackedScene) -> Mesh:
 	var root := scene.instantiate()
 	var source := root.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var mesh := source.mesh
 	root.free()
+	mesh.surface_set_material(0, stone)
 	return mesh
 
 func _place(site: Pieces, scene: PackedScene, label: String, yaw := 0.0) -> void:
 	var art := MeshInstance3D.new()
 	art.name = label
 	art.rotation.y = yaw
-	art.mesh = _carving(scene)
-	art.material_override = stone
+	art.mesh = carving(scene)
 	site.add_child(art)
 
 func monarch(site: Pieces, tree: Mesh) -> void:
