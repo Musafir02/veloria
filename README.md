@@ -58,6 +58,10 @@ Open project.godot in Godot 4.8 and press F5. The first import builds the six FB
 - ui/ displays the frame rate, field journal and map.
 - tests/ checks movement, animation transitions, touch input and camera collision.
 
+## Archipelago forests
+
+The default islands stream procedural oak and pine groves from 58 m cells. `world/archipelago/oak.gd` builds three broadleaf forms and a mature veteran, using `oak_bark.gdshader`, the two-tile `oak_foliage.svg` leaf atlas and `oak_leaf.gdshader`. `world/archipelago/plant_meshes.gd` draws the distant opaque silhouettes with `canopy.gdshader`. Near and far MultiMeshes share measured custom bounds and a contiguous visibility range, with occlusion culling enabled. Android builds at most one new tree cell per frame, and `Oak.Detail` lowers tree LOD bias when render scale falls under load. Low, Medium and High presets vary tree density and reach.
+
 ## Valley vegetation
 
 The ridge, windmill fork and bridge use the models listed in [meadow credits](assets/meadow/Credits.txt). The asset packs are already included. The trail uses fixed tree positions and seeded understory clusters in `world/botanical.gd`. Flower and shrub groups are culled in 20 m sections. The surrounding grass is streamed separately in `world/grass.gd`.
@@ -66,7 +70,7 @@ The meadow uses an original 12-blade tuft modeled with [Sculta 0.4.7](https://gi
 
 ## Local checks
 
-Run from the repository root with Godot 4.8 on PATH.
+Run from the repository root with Godot 4.8 on PATH. The seven headless suites cover 128 checks.
 
 ```sh
 godot --headless --import
@@ -77,6 +81,13 @@ godot --headless --fixed-fps 60 -s tests/traversal.gd
 godot --headless --fixed-fps 60 -s tests/atlas.gd
 godot --headless -s tests/foliage.gd
 godot --headless --fixed-fps 60 -s tests/archipelago.gd
+```
+
+The remaining two suites need a rendering context and add 80 checks (208 total). Run `tests/tree_culling.gd` in a window; `--headless` skips its draw, occlusion and LOD checks.
+
+```sh
+godot --path . --resolution 1440x810 --position -3000,-2000 --fixed-fps 60 --audio-driver Dummy --script res://tests/ground_cover.gd
+godot --path . --resolution 1440x810 --position -3000,-2000 --fixed-fps 60 --audio-driver Dummy --script res://tests/tree_culling.gd
 ```
 
 ## Android debug build
