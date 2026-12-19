@@ -45,7 +45,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (crown && -VERTEX.z < 4.5) {
+	if (crown && -VERTEX.z < (archipelago && !broadleaf ? 1.3 : 4.5)) {
 		discard;
 	}
 	vec4 paint = texture(atlas,UV);
@@ -59,10 +59,12 @@ void fragment() {
 		sun = mix(sun,floor(sun*4.99)*0.25,0.42);
 		vec3 green = mix(vec3(0.008,0.117,0.114),vec3(0.43,0.86,0.208),sun);
 		if (archipelago) {
+			float rim = smoothstep(0.37, 0.82, paint.a) * (1.0 - smoothstep(0.82, 0.99, paint.a));
 			float bounce = smoothstep(-0.22, 0.34, patches.g + 0.51 * (leaf - 0.2));
 			vec3 shadow = mix(vec3(0.031, 0.093, 0.066), vec3(0.124, 0.284, 0.067), bounce);
-			green = mix(shadow, vec3(0.43, 0.66, 0.12), sun);
-			green = mix(green, vec3(0.51, 0.50, 0.126), smoothstep(0.62, 0.93, sun) * (0.55 + 0.45 * patches.r));
+			green = mix(shadow, vec3(0.34, 0.52, 0.11), sun);
+			green = mix(green, vec3(0.48, 0.47, 0.108), smoothstep(0.62, 0.93, sun) * (0.55 + 0.45 * patches.r));
+			green += vec3(0.059, 0.057, 0.013) * rim * sun;
 		}
 		vec3 gold = mix(vec3(0.24,0.041,0.067),vec3(1.0,0.64,0.245),sun);
 		pigment = (golden ? gold : green) * (0.75 + leaf * 1.14 + 0.45*patches.r);

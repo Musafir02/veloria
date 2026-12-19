@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Oak := preload("res://world/archipelago/oak.gd")
 const Terrain := preload("res://world/archipelago/terrain.gd")
 const Pieces := preload("res://world/pieces.gd")
 const Botanical := preload("res://world/botanical.gd")
@@ -12,6 +13,7 @@ var stone := ShaderMaterial.new()
 var fern: Mesh
 var shrub: Mesh
 var oak: Mesh
+var veteran: Mesh
 var roots: Mesh
 var outcrop: Mesh
 
@@ -20,9 +22,13 @@ func prepare(terrain: Terrain, botanist: Botanical) -> void:
 	stone.shader = preload("res://world/archipelago/landmark_stone.gdshader")
 	stone.set_shader_parameter("relief", preload("res://assets/archipelago/ground_detail.png"))
 	stone.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
-	oak = botanist._models(preload("res://assets/meadow/CommonTree_5.gltf"), "tree", true)[0]
+	oak = Oak.new().build(1)
+	veteran = Oak.new().build(3)
 	roots = carving(preload("res://assets/archipelago/forest_roots.glb"))
 	outcrop = carving(preload("res://assets/archipelago/weathered_rock.glb"))
+	var rubble := stone.duplicate() as ShaderMaterial
+	rubble.set_shader_parameter("loose_stone", true)
+	outcrop.surface_set_material(0, rubble)
 	fern = botanist._models(preload("res://assets/meadow/Fern_1.gltf"), "herb", true)[0]
 	var leaf_material := ShaderMaterial.new()
 	leaf_material.shader = preload("res://world/archipelago/grass.gdshader")
@@ -197,17 +203,17 @@ func _bank_point(site: Pieces, row: int) -> Vector3:
 func _garden(site: Pieces, tree: Mesh, canopy: Array, understory: Array) -> void:
 	for i in canopy.size():
 		var item: Vector3 = canopy[i]
-		var trunk := oak if i % 3 == 2 else tree
+		var framing := i == 0 and item.y < 0.0
+		var trunk := veteran if framing else (oak if i % 3 == 2 else tree)
 		var base := Vector3(item.x, _ground(site, item.x, item.y) - 0.14, item.y)
 		var scale := item.z / trunk.get_aabb().end.y
 		var normal := land.normal_at(site.position.x + item.x, site.position.z + item.y)
 		# Turn the lowest bough away from the center of the approach.
-		var framing := i == 0 and item.y < 0.0
-		var yaw := Basis(Vector3.UP, 0.10 if framing else item.x * 0.49 + item.y * 0.21)
+		var yaw := Basis(Vector3.UP, PI - 0.54 if framing else item.x * 0.49 + item.y * 0.21)
 		var angle := Basis(Vector3.FORWARD, 0.082 * sin(item.y)) * yaw
-		var spread := 1.19 if framing else 1.46 + 0.22 * cos(item.x)
+		var spread := 1.45 if framing else 1.46 + 0.22 * cos(item.x)
 		var tint := Color("c4d7a1").lerp(Color("ffedb8"), 0.5 + 0.5 * sin(item.x * 1.18))
-		site.put(trunk, base, Vector3(spread, 1.0, 1.31) * scale, tint, angle)
+		site.put(trunk, base, Vector3(spread, 1.31 if framing else 1.0, 1.31) * scale, tint, angle)
 		var root_scale := item.z * (0.73 if trunk == oak else 0.90)
 		site.put(roots, base + Vector3.UP * 0.12, Vector3.ONE * root_scale, Color("c9bfb2"),
 			Basis(Quaternion(Vector3.UP, normal)) * yaw)

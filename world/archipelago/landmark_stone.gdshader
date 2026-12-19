@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
+uniform bool loose_stone = false;
 uniform sampler2D relief : repeat_enable, filter_linear_mipmap;
 uniform sampler2D brush : repeat_enable, filter_linear_mipmap;
 varying vec3 world;
@@ -8,6 +9,12 @@ varying vec3 facing;
 varying vec4 pigment;
 
 void vertex() {
+	if (loose_stone) {
+		float span = max(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[2].xyz));
+		float near_lens = distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+		float clear = smoothstep(span + 0.32, span + 1.62, near_lens);
+		VERTEX *= mix(clear, 1.0, smoothstep(2.6, 3.2, span));
+	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	pigment = COLOR;

@@ -38,6 +38,9 @@ func load_pack() -> bool:
 	if heights.size() != WIDTH * WIDTH * 2 or biomes.size() != WIDTH * WIDTH or trails.size() != WIDTH * WIDTH or not manifest is Dictionary:
 		push_error("Veloria world pack is missing its 2049 × 2049 height, biome, trail, or manifest data.")
 		return false
+	_inlet(Vector2(2186, 2518), Vector2(2110, 2770), 34.0, 72.0)
+	_inlet(Vector2(3598, 3204), Vector2(3890, 3350), 31.0, 76.0)
+	_coastal_path()
 	landmarks = manifest.landmarks
 	river = manifest.river_centerline_m
 	ground.shader = preload("res://world/archipelago/terrain.gdshader")
@@ -46,6 +49,50 @@ func load_pack() -> bool:
 	var trail_image := Image.create_from_data(WIDTH, WIDTH, false, Image.FORMAT_R8, trails)
 	ground.set_shader_parameter("trail_mask", ImageTexture.create_from_image(trail_image))
 	return true
+
+func _coastal_path() -> void:
+	for z in range(1281, 1305):
+		var south := z * SPACING
+		var center_x := 2128.0 - 0.29 * (south - 2504.0) + 0.86 * sin((south - 2504.0) * 0.31)
+		var end := 1.0 - smoothstep(2538.0, 2546.0, south)
+		for x in range(1080, 1093):
+			var delta := absf(x * SPACING - center_x)
+			var index := z * WIDTH + x
+			var paint := (1.0 - smoothstep(0.49, 2.7, delta)) * end
+			trails[index] = maxi(trails[index], roundi(255 * paint))
+
+func _inlet(head: Vector2, mouth: Vector2, inner: float, outer: float) -> void:
+	var axis := mouth - head
+	var margin := Vector2.ONE * (outer + 42.0)
+	var start := Vector2i(((head.min(mouth) - margin) / SPACING).floor().max(Vector2.ZERO))
+	var end := Vector2i(((head.max(mouth) + margin) / SPACING).ceil().min(Vector2.ONE * WIDTH))
+	for z in range(start.y, end.y):
+		for x in range(start.x, end.x):
+			var p := Vector2(x, z) * SPACING
+			var t := clampf((p - head).dot(axis) / axis.length_squared(), 0.0, 1.0)
+			var delta := p - head.lerp(mouth, t)
+			var width := lerpf(inner, outer, smoothstep(0.0, 1.0, t))
+			var distance := delta.length() - width
+			if distance > 40.0:
+				continue
+			var shore := distance + 2.1 * sin(p.x * 0.18 + p.y * 0.06) + 1.42 * cos(p.y * 0.27)
+			var bank := 15.0 + 12.0 * smoothstep(-0.4, 0.4, sin(p.x * 0.037 + p.y * 0.029))
+			if shore > bank:
+				continue
+			var floor_y := _read(x, z)
+			var preserve := smoothstep(0.02, 0.35, trails[z * WIDTH + x] / 255.0)
+			var beach := clampf(shore * 0.235, -7.4, 2.5)
+			var y := minf(floor_y, lerpf(beach, floor_y, maxf(preserve, smoothstep(6.0, bank, shore))))
+			if y >= floor_y:
+				continue
+			var index := z * WIDTH + x
+			heights.encode_u16(index * 2, roundi((y + 60.0) * 65535.0 / 740.0))
+			if y < 0.0:
+				biomes[index] = 0
+			elif y < 3.8:
+				biomes[index] = 2
+			elif shore < bank * 0.86:
+				biomes[index] = 6
 
 func height_at(x: float, z: float) -> float:
 	var px := clampf(x / SPACING, 0, WIDTH - 1)
@@ -129,6 +176,12 @@ func update_nearby(at: Vector3, velocity: Vector3) -> void:
 				var node := _show(mesh, key)
 				# The visual mesh and collision use the same triangulation.
 				node.create_trimesh_collision()
+				var occluder := OccluderInstance3D.new()
+				var surface := ArrayOccluder3D.new()
+				var data := mesh.surface_get_arrays(0)
+				surface.set_arrays(data[Mesh.ARRAY_VERTEX], data[Mesh.ARRAY_INDEX])
+				occluder.occluder = surface
+				node.add_child(occluder)
 				detailed[key] = node
 			if distant.has(key):
 				distant[key].hide()

@@ -16,6 +16,8 @@ var frame_samples := 0
 var sample_time := 0.0
 var fast_windows := 0
 var scale_target := 1.0
+var shafts: MeshInstance3D
+var scatter := ShaderMaterial.new()
 
 @onready var hero := $Explorer
 
@@ -33,18 +35,33 @@ func _ready() -> void:
 	hero.position = _arrival(START)
 	hero.spawn = hero.position
 	hero.pivot.rotation.y = -0.15
-	hero.arm.rotation.x = 0.065
+	hero.arm.spring_length = 6.8
+	hero.arm.rotation.x = -0.028
+	hero.visual.rotation.y = hero.pivot.rotation.y + PI
 	hero.reset_physics_interpolation()
 	land.update_nearby(hero.position, Vector3.ZERO)
 	add_child(water)
 	water.build(land)
 	hero.water_entered.connect(water.splash_at)
 	add_child(sites)
+	if foliage.mobile:
+		sites.tree_detail = foliage.tree_detail
 	sites.build(land, hero.position)
 	add_child(foliage)
 	foliage.build(land, hero)
 	add_child(climate)
 	climate.build(self, water.surface)
+	shafts = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	scatter.shader = preload("res://world/archipelago/sun_shafts.gdshader")
+	quad.material = scatter
+	shafts.mesh = quad
+	shafts.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shafts.ignore_occlusion_culling = true
+	shafts.position.z = -1.0
+	shafts.visible = false
+	hero.get_node("Pivot/Arm/Camera").add_child(shafts)
 	var config := ConfigFile.new()
 	var device_default := 1 if OS.has_feature("android") else 2
 	graphics = clampi(int(config.get_value("video", "preset", device_default)), 0, 2) if config.load(SETTINGS) == OK else device_default
@@ -77,9 +94,25 @@ func _process(delta: float) -> void:
 	land.build_horizon(2400)
 	water.update(delta, hero)
 	foliage.populate()
+	_update_shafts()
 	sites.update(hero.position)
 	if OS.has_feature("android"):
 		_adapt_resolution(delta)
+
+func _update_shafts() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var under_load := foliage.mobile and get_viewport().scaling_3d_scale < scale_target * 0.89
+	if graphics < 2 or under_load or not camera or climate.daylight < 0.3 or climate.rain > 0.86:
+		shafts.visible = false
+		return
+	var solar: Vector3 = climate.sky.get_shader_parameter("solar")
+	var alignment := -camera.global_basis.z.dot(solar)
+	if alignment < 0.42 or solar.y < 0.015 or climate.environment.fog_density > 0.04:
+		shafts.visible = false
+		return
+	scatter.set_shader_parameter("solar", solar)
+	scatter.set_shader_parameter("strength", 0.29 * smoothstep(0.42, 0.82, alignment) * climate.daylight * (1.0 - climate.rain))
+	shafts.visible = true
 
 func _adapt_resolution(delta: float) -> void:
 	sample_time += delta
@@ -106,6 +139,7 @@ func _update_graphics() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_2X if graphics == 2 and not mobile else Viewport.MSAA_DISABLED
 	$Sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if graphics == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	$Sun.directional_shadow_max_distance = [27.0, 48.0, 85.0][graphics]
+	get_viewport().use_occlusion_culling = true
 	foliage.set_quality(graphics)
 	if mobile:
 		Engine.max_fps = 30 if graphics == 0 else 60
@@ -143,7 +177,7 @@ func _skyfall_gust(point: Vector2) -> bool:
 	return point.distance_squared_to(Vector2(1160.16, 539.06)) < 125.0 * 125.0
 
 func is_winter(point: Vector2) -> bool:
-	return land.biome_at(point.x, point.y) >= 7
+	return land.biome_at(point.x, point.y) >= 7 and Terrain.skyfall_meadow(point) < 0.52
 
 func sound_region(point: Vector2) -> int:
 	match land.biome_at(point.x, point.y):

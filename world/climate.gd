@@ -95,7 +95,7 @@ func _update(delta: float) -> void:
 	wet = move_toward(wet, rain, delta * (0.09 if rain > wet else 0.008))
 	drops.emitting = rain > 0.24 and not winter and not sheltered and not submerged
 	snow.emitting = winter and not sheltered
-	var solar := Vector3(cos(angle), altitude * (0.81 if islands else 1.0), 0.48).normalized()
+	var solar := Vector3(cos(angle), altitude * (0.69 if islands else 1.0), 0.48).normalized()
 	var direction := solar if altitude >= 0 else -solar
 	sun.look_at(sun.global_position - direction, Vector3.UP)
 	sun.light_color = Color("91baff").lerp(Color("ffedcf"), daylight).lerp(Color("ff9855"), dusk)
@@ -108,13 +108,15 @@ func _update(delta: float) -> void:
 	var dawn := 1.0 - smoothstep(0.3, 2.0, absf(hour - 6))
 	environment.fog_light_color = Color("086d83") if submerged else fog
 	environment.fog_density = 0.088 if submerged else 0.00191 + dawn * 0.007 + rain * 0.006
+	if islands:
+		environment.fog_sun_scatter = 0.0 if submerged else 0.19 * daylight * (1.0 - rain)
 	if islands and not submerged:
-		sun.light_color = Color("91baff").lerp(Color("ffe8be"), daylight).lerp(Color("ff9855"), dusk)
-		sun.light_energy *= 1.0 + daylight * 0.26
-		environment.ambient_light_color = Color("6387bf").lerp(Color("adc6f3"), daylight)
+		sun.light_color = Color("91baff").lerp(Color("ffdeac"), daylight).lerp(Color("ff9855"), dusk)
+		sun.light_energy *= 1.0 + daylight * 0.41
+		environment.ambient_light_color = Color("6387bf").lerp(Color("a4bced"), daylight)
 		environment.ambient_light_energy = 0.32 + 0.21 * daylight + flash
-		environment.fog_light_color = Color("27375d").lerp(Color("a5c8ec"), daylight).lerp(Color("ffb189"), dusk * 0.7)
-		environment.fog_density *= 0.96
+		environment.fog_light_color = Color("27375d").lerp(Color("adc9ed"), daylight).lerp(Color("ffb189"), dusk * 0.7)
+		environment.fog_density *= 1.19
 	environment.fog_sky_affect = 0.88 if submerged else 0.08
 	sky.set_shader_parameter("solar", solar)
 	sky.set_shader_parameter("daylight", daylight)

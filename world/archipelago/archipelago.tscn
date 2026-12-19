@@ -24,6 +24,9 @@ ambient_light_source = 2
 ambient_light_color = Color(0.62, 0.78, 1, 1)
 ambient_light_energy = 0.64
 reflected_light_source = 2
+adjustment_enabled = true
+adjustment_contrast = 1.035
+adjustment_saturation = 1.055
 fog_enabled = true
 fog_sky_affect = 0.12
 fog_density = 0.00265
@@ -40,13 +43,14 @@ rotation_degrees = Vector3(-41, -49, 0)
 light_color = Color(1, 0.948, 0.82, 1)
 light_energy = 1.39
 shadow_enabled = true
-shadow_blur = 1.48
+shadow_blur = 2.35
+shadow_opacity = 0.91
 directional_shadow_mode = 1
 directional_shadow_max_distance = 42.0
 
 [node name="Explorer" parent="." instance=ExtResource("2")]
 position = Vector3(0, 0.12, 0)
-standing_camera_height = 1.84
+standing_camera_height = 2.14
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

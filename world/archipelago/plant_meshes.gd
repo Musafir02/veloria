@@ -5,15 +5,14 @@ static func pine(feathered := false) -> ArrayMesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_smooth_group(-1)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/archipelago/fir.gdshader")
 	mesh.set_material(material)
 	_stem(mesh, 0.034, 0.94, 6, Color("765840"))
 	# Stagger the boughs around the leader. Each has its own hanging tip and crest.
 	for row in 8:
-		var height := 0.21 + row * 0.098
-		var radius := 0.253 - row * 0.028
+		var height := 0.376 + row * 0.074 if feathered else 0.21 + row * 0.098
+		var radius := (0.264 - row * 0.029) * (1.0 + 0.1 * sin(row * 4.7))
 		var needles := Color("234e47").lerp(Color("759152"), row / 7.0)
 		var count := 9 - row / 3
 		for j in count:
@@ -24,23 +23,32 @@ static func pine(feathered := false) -> ArrayMesh:
 			var tip := root + axis - Vector3.UP * (0.08 + 0.046 * sin(a * 3.1))
 			var spread := ray.cross(Vector3.UP) * radius * 0.38
 			var shoulder := root.lerp(tip, 0.62) - Vector3.UP * 0.038
-			var top := root + Vector3.UP * 0.067
+			var top := root + Vector3.UP * (0.028 if feathered else 0.067)
 			var crest := root.lerp(tip, 0.61) + Vector3.UP * 0.013
 			var tint := needles.lightened(0.048 + sin(j * 3.8) * 0.044)
 			if feathered:
 				# Split each nearby bough into paired trailing sprays of needles.
 				for k in 5:
-					var along := 0.27 + k * 0.125
+					var along := 0.18 + k * 0.154
 					var join := top.lerp(tip, along)
 					var bud := top.lerp(tip, along + 0.27)
 					for side: float in [-1.0, 1.0]:
-						var spray := spread * side * (1.15 - 0.13 * k)
-						var end := bud + spray - Vector3.UP * 0.024
-						var edge := join + spray * 0.81 - Vector3.UP * 0.046
+						var spray := spread * side * (1.13 - 0.12 * k) * (1.0 + 0.24 * sin(k * 4.1 + a))
+						var end := bud + spray - Vector3.UP * (0.042 + 0.024 * sin(j + 3.7 * k))
+						var edge := join + spray * 0.52 - Vector3.UP * 0.025
 						var green := tint.lightened(0.042 * sin(j * 4.7 + k))
+						for tooth in 4:
+							var t := tooth * 0.227
+							var base := edge.lerp(end, t)
+							var next := edge.lerp(end, t + 0.27)
+							var length := 0.18 + 0.15 * sin(2.4 * tooth + k * 1.9 + j)
+							var needle := next + spray * length + axis * 0.068 - Vector3.UP * (0.013 + length * 0.031)
+							_face(mesh, base, next, needle, green.lightened(0.035 * tooth))
 						_face(mesh, join, edge, end, green)
 						_face(mesh, join, end, bud, green.darkened(0.18))
 						_face(mesh, bud, end, edge, green.darkened(0.28))
+			if feathered:
+				spread *= 0.40
 			_face(mesh, top, shoulder - spread, crest, tint)
 			_face(mesh, top, crest, shoulder + spread, tint.darkened(0.12))
 			_face(mesh, crest, shoulder - spread, tip, tint)
@@ -48,7 +56,27 @@ static func pine(feathered := false) -> ArrayMesh:
 			_face(mesh, root, tip, shoulder - spread, tint.darkened(0.29))
 			_face(mesh, root, shoulder + spread, tip, tint.darkened(0.28))
 	mesh.generate_normals()
-	return mesh.commit()
+	if not feathered:
+		return mesh.commit()
+	var data := mesh.commit_to_arrays()
+	const STEM_VERTICES := 6 * 2 * 3
+	const NEEDLES := 5 * 2 * (3 + 4) * 3
+	const BOUGH := 6 * 3
+	var indices := PackedInt32Array()
+	for i in STEM_VERTICES:
+		indices.append(i)
+	for start in range(STEM_VERTICES, data[Mesh.ARRAY_VERTEX].size(), NEEDLES + BOUGH):
+		for i in range(start + NEEDLES, start + NEEDLES + BOUGH):
+			indices.append(i)
+	var full := PackedInt32Array()
+	full.resize(data[Mesh.ARRAY_VERTEX].size())
+	for i in full.size():
+		full[i] = i
+	data[Mesh.ARRAY_INDEX] = full
+	var fir := ArrayMesh.new()
+	fir.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], {0.017: indices})
+	fir.surface_set_material(0, material)
+	return fir
 
 static func boulder() -> ArrayMesh:
 	var mesh := SurfaceTool.new()
@@ -77,7 +105,33 @@ static func boulder() -> ArrayMesh:
 					_face(mesh, previous[next], ring[next], ring[i], tint.darkened(0.036))
 		previous = ring
 	mesh.generate_normals()
-	return mesh.commit()
+	var data := mesh.commit_to_arrays()
+	var full := PackedInt32Array()
+	full.resize(data[Mesh.ARRAY_VERTEX].size())
+	for i in full.size():
+		full[i] = i
+	data[Mesh.ARRAY_INDEX] = full
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], {
+		0.009: _stone_indices(SIDES, 2, [0, 1, 3, 4]),
+		0.024: _stone_indices(SIDES, 3, [0, 1, 3])
+	})
+	return result
+
+static func _stone_indices(sides: int, stride: int, bands: Array) -> PackedInt32Array:
+	var indices := PackedInt32Array()
+	for i in range(0, sides, stride):
+		var next := (i + stride) % sides
+		for j in bands.size() - 1:
+			var low := int(bands[j]) * sides * 6
+			var high := int(bands[j + 1]) * sides * 6
+			var step := 3 if bands[j + 1] == 4 else 6
+			indices.append_array(PackedInt32Array([low + i * 6, low + next * 6, high + i * step,
+				low + next * 6, high + next * step, high + i * step]))
+		var last := int(bands.back()) * sides * 6
+		var top_step := 3 if bands.back() == 4 else 6
+		indices.append_array(PackedInt32Array([last + i * top_step, last + next * top_step, 4 * sides * 6 + 2]))
+	return indices
 
 static func _plant(material: Material) -> SurfaceTool:
 	var mesh := SurfaceTool.new()
@@ -192,14 +246,14 @@ static func shrub(material: Material) -> ArrayMesh:
 	mesh.index()
 	return mesh.commit()
 
-static func _stem(mesh: SurfaceTool, radius: float, height: float, sides: int, tint: Color) -> void:
+static func _stem(mesh: SurfaceTool, radius: float, height: float, sides: int, tint: Color, taper := 0.32) -> void:
 	for i in sides:
 		var a := TAU * i / sides
 		var b := TAU * (i + 1) / sides
 		var low_a := Vector3(cos(a), 0, sin(a)) * radius
 		var low_b := Vector3(cos(b), 0, sin(b)) * radius
-		var top_a := Vector3.UP * height + low_a * 0.32
-		var top_b := Vector3.UP * height + low_b * 0.32
+		var top_a := Vector3.UP * height + low_a * taper
+		var top_b := Vector3.UP * height + low_b * taper
 		_face(mesh, low_a, low_b, top_a, tint)
 		_face(mesh, low_b, top_b, top_a, tint.darkened(0.11))
 
@@ -215,35 +269,77 @@ static func _flower_face(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, 
 		mesh.add_vertex(p)
 
 # Opaque broadleaf silhouette for distant cells. Offset crowns share a flared stem.
-static func distant_tree() -> ArrayMesh:
+static func distant_tree(mature := false) -> ArrayMesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_smooth_group(-1)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/archipelago/canopy.gdshader")
+	material.set_shader_parameter("mature", mature)
+	material.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	mesh.set_material(material)
-	_stem(mesh, 0.033, 0.61, 5, Color("634832"))
-	for i in 5:
+	const STEM := 5 * 2 * 3
+	const FORK := 4 * 3 * 3
+	const WEDGE := 2 * 3
+	const RING := 6 * WEDGE
+	var horizon := PackedInt32Array()
+	_stem(mesh, 0.044 if mature else 0.038, 0.61, 5, Color("634832"), 0.57)
+	for vertex in STEM:
+		horizon.append(vertex)
+	for i in 9:
 		var angle := i * 2.4
-		var center := Vector3(cos(angle), 0.0, sin(angle)) * (0.167 if i else 0.02)
-		center.y = 0.775 if i == 0 else 0.54 + 0.093 * sin(i * 1.7)
-		var radius := 0.212 if i == 0 else 0.16
-		var upper := center + Vector3(0.035, 0.206, 0.01)
-		var lower := center + Vector3(-0.04, -0.14, 0.02)
-		var ring := PackedVector3Array()
-		var cap := PackedVector3Array()
-		for j in 9:
-			var a := j * TAU / 9 + angle
-			var ray := Vector3(cos(a), 0.29 * sin(3.0 * a), sin(a))
-			ring.append(center + ray * radius * (1.0 + 0.26 * sin(a * 4.0)))
-			cap.append(center + Vector3.UP * 0.132 + ray * radius * (0.69 + 0.15 * cos(3.0 * a)))
-		for j in 9:
-			var next := (j + 1) % 9
-			var shade := Color("436b42").lerp(Color("92a740"), 0.49 + sin(j * 4.2 + angle) * 0.24)
-			_face(mesh, cap[j], cap[next], upper, shade.lightened(0.09))
-			_face(mesh, ring[j], ring[next], cap[j], shade)
-			_face(mesh, ring[next], cap[next], cap[j], shade.lightened(0.04))
-			_face(mesh, ring[next], ring[j], lower, Color("38583a"))
+		var center := Vector3(cos(angle), 0.0, sin(angle)) * (0.193 + 0.038 * sin(i * 3.7) if i else 0.02)
+		center.y = 0.851 if i == 0 else 0.712 + 0.099 * sin(i * 1.7)
+		var radius := 0.181 if i == 0 else 0.136 + 0.022 * sin(i * 5.17)
+		if mature:
+			center.x += 0.04
+			if i == 3:
+				center = Vector3(0.323, 0.486, 0.01)
+				radius = 0.136
+			elif i == 8:
+				center = Vector3(0.174, 0.514, 0.061)
+				radius = 0.137
+		var joint := Vector3(0, 0.29 + i * 0.013, 0)
+		var elbow := joint.lerp(center, 0.62) - Vector3.UP * 0.058
+		var limb := Color("674834")
+		var first := STEM + i * (FORK + 2 * RING)
+		for k in 4:
+			var start := first + k * 9
+			horizon.append_array(PackedInt32Array([start, start + 1, start + 8]))
+			var dir := Vector3(cos(k * PI * 0.5), 0, sin(k * PI * 0.5))
+			var side := Vector3(-dir.z, 0, dir.x)
+			_face(mesh, joint + dir * 0.021, joint + side * 0.021, elbow + dir * 0.012, limb)
+			_face(mesh, joint + side * 0.021, elbow + side * 0.012, elbow + dir * 0.012, limb)
+			_face(mesh, elbow + dir * 0.012, elbow + side * 0.012, center, limb)
+		for layer in 2:
+			var pivot := center
+			var span := radius
+			if layer == 1:
+				pivot += Vector3(-sin(angle), -0.48, cos(angle)) * radius * 0.81
+				span *= 0.68
+			var upper := pivot + Vector3(0.39 * sin(angle), 0.78, 0.32 * cos(angle)) * span
+			var lower := pivot + Vector3(-0.21, -0.59, 0.12) * span
+			var ring := PackedVector3Array()
+			for j in 6:
+				var a := j * TAU / 6 + angle + layer * 0.49
+				var ray := Vector3(cos(a), 0.28 * sin(2.31 * a + i), sin(a))
+				ring.append(pivot + ray * span * (1.01 + 0.26 * sin(a * 4.0)))
+			for j in 6:
+				var next := (j + 1) % 6
+				var base := first + FORK + layer * RING + j * WEDGE
+				if j % 2 == 0:
+					horizon.append_array(PackedInt32Array([base, base + WEDGE + 1, base + 2, base + WEDGE + 3, base + 4, base + 5]))
+				var shade := Color("436b42").lerp(Color("92a740"), 0.51 + sin(j * 4.2 + angle) * 0.24)
+				_face(mesh, ring[j], ring[next], upper, shade)
+				_face(mesh, ring[next], ring[j], lower, Color("38583a"))
 	mesh.generate_normals()
-	return mesh.commit()
+	var data := mesh.commit_to_arrays()
+	var full := PackedInt32Array()
+	full.resize(data[Mesh.ARRAY_VERTEX].size())
+	for i in full.size():
+		full[i] = i
+	data[Mesh.ARRAY_INDEX] = full
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data, [], {0.016: horizon})
+	result.surface_set_material(0, material)
+	return result

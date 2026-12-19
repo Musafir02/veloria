@@ -42,7 +42,7 @@ void sky() {
 	horizon = mix(horizon, vec3(1.0,0.45,0.23), dusk);
 	vec3 zenith = mix(vec3(0.006,0.012,0.061),vec3(0.007,0.238,0.686),daylight);
 	if (archipelago) {
-		zenith = mix(zenith, vec3(0.105, 0.349, 0.757), daylight);
+		zenith = mix(zenith, vec3(0.076, 0.306, 0.716), daylight);
 		horizon = mix(horizon, vec3(0.73, 0.85, 0.98), daylight * (1.0 - dusk));
 	}
 	vec3 sky_color = mix(horizon, zenith, smoothstep(0.0,0.48,pow(h,0.71)));
@@ -54,12 +54,12 @@ void sky() {
 	float edge = smoothstep(0.537,0.555,field + storm * 0.13);
 	float light = smoothstep(0.545,0.638,field + 0.095 * h - 0.070 * small);
 	if (archipelago) {
-		edge = smoothstep(0.50, 0.565, field + storm * 0.13);
-		light = smoothstep(0.54, 0.70, field + 0.063 * h - 0.062 * small);
+		edge = smoothstep(0.511, 0.539, field + storm * 0.13);
+		light = smoothstep(0.53, 0.655, field + 0.063 * h - 0.062 * small);
 	}
 	vec3 cloud = mix(vec3(0.45,0.76,0.97),vec3(1.0,0.98,0.93),light);
 	if (archipelago) {
-		cloud = mix(vec3(0.46, 0.61, 0.84), vec3(1.0, 0.96, 0.87), light);
+		cloud = mix(vec3(0.49, 0.59, 0.81), vec3(1.0, 0.937, 0.805), light);
 	}
 	float silver = smoothstep(0.50,0.59,texture(brush,uv + vec2(0.008,-0.013)).r);
 	cloud += vec3(0.20,0.16,0.09) * (1.0 - silver);

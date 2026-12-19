@@ -1,5 +1,6 @@
 extends Node3D
 
+const Oak := preload("res://world/archipelago/oak.gd")
 const Terrain := preload("res://world/archipelago/terrain.gd")
 const Botanical := preload("res://world/botanical.gd")
 const Pieces := preload("res://world/pieces.gd")
@@ -11,8 +12,10 @@ const TREE_TILE := 58.0
 class Patch:
 	var cell: Vector2i
 	var groups := {}
+	var stones := {}
 	var task := -1
 	var cards := PackedFloat32Array()
+	var tree_boxes := {}
 
 	func _init(key: Vector2i) -> void:
 		cell = key
@@ -22,12 +25,26 @@ class Patch:
 			groups[mesh] = []
 		groups[mesh].append([Transform3D(axes * Basis.from_scale(size), base), tint.srgb_to_linear()])
 
+	func measure_trees(boxes: Dictionary) -> void:
+		for mesh: Mesh in groups:
+			var box: AABB = boxes[mesh]
+			var combined := AABB()
+			for item: Array in groups[mesh]:
+				var pose: Transform3D = item[0]
+				var bounds := pose * box
+				combined = combined.merge(bounds) if combined.has_volume() else bounds
+			tree_boxes[mesh] = combined
+
 var layers: Array[Meadow] = []
 var base_scale := 1.0
 var mobile := OS.has_feature("android")
 var grass_bounds := {}
 var grass_jobs := {}
+var tree_centers := {}
+var tree_jobs := {}
+var tree_detail := Oak.Detail.new()
 var model_heights := {}
+var tree_mesh_bounds := {}
 var first_frame := true
 var land: Terrain
 var hero: Node3D
@@ -73,14 +90,17 @@ func build(terrain: Terrain, player: Node3D) -> void:
 	var lichen := ShaderMaterial.new()
 	lichen.shader = preload("res://world/archipelago/landmark_stone.gdshader")
 	lichen.set_shader_parameter("relief", preload("res://assets/archipelago/ground_detail.png"))
+	lichen.set_shader_parameter("loose_stone", true)
 	lichen.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	field_stone.surface_set_material(0, lichen)
 	var botanist := Botanical.new()
 	bush = Plants.shrub(grass_color)
 	fern = botanist._models(preload("res://assets/meadow/Fern_1.gltf"), "herb", true)[0]
-	trees.append(botanist._models(preload("res://assets/meadow/CommonTree_1.gltf"), "tree", true)[0])
-	trees.append(botanist._models(preload("res://assets/meadow/CommonTree_5.gltf"), "tree", true)[0])
-	trees.append(botanist._models(preload("res://assets/meadow/TwistedTree_3.gltf"), "tree", true)[0])
+	trees.append(Oak.new().build(0))
+	trees.append(Oak.new().build(1))
+	trees.append(Oak.new().build(2))
+	for mesh in trees + [pine, far_tree]:
+		tree_mesh_bounds[mesh] = mesh.get_aabb()
 	for mesh in trees + [pine, fern]:
 		model_heights[mesh] = mesh.get_aabb().end.y
 	botanist.grove.free()
@@ -93,9 +113,10 @@ func _exit_tree() -> void:
 func _drain() -> void:
 	for layer in layers:
 		layer.clear()
-	for patch: Patch in grass_jobs.values():
-		WorkerThreadPool.wait_for_task_completion(patch.task)
-	grass_jobs.clear()
+	for jobs: Dictionary in [grass_jobs, tree_jobs]:
+		for patch: Patch in jobs.values():
+			WorkerThreadPool.wait_for_task_completion(patch.task)
+		jobs.clear()
 
 func set_quality(level: int) -> void:
 	_drain()
@@ -103,6 +124,8 @@ func set_quality(level: int) -> void:
 	base_scale = get_viewport().scaling_3d_scale if is_inside_tree() else 1.0
 	grass_radius = [2, 3, 3][level]
 	tree_radius = level + 3
+	if mobile:
+		tree_detail.adapt(level, 0.0)
 	grid_size = [13, 19, 24][level]
 	var sight: float = [12.5, 19.0, 25.0][level]
 	grass_color.set_shader_parameter("sight", sight)
@@ -111,11 +134,12 @@ func set_quality(level: int) -> void:
 		sight = layer.reach
 	for batch: Pieces in grass_cells.values():
 		batch.queue_free()
-	for batch: Pieces in tree_cells.values():
+	for batch: Node3D in tree_cells.values():
 		batch.queue_free()
 	grass_bounds.clear()
 	grass_cells.clear()
 	tree_cells.clear()
+	tree_centers.clear()
 	grass_center = Vector2i.MAX
 	tree_center = Vector2i.MAX
 
@@ -136,13 +160,14 @@ func populate() -> void:
 	if tree_tile != tree_center:
 		waiting = false
 		tree_center = tree_tile
-		_refresh(tree_tile, tree_radius, TREE_TILE, tree_cells, tree_queue, {})
+		tree_centers.clear()
+		_refresh(tree_tile, tree_radius, TREE_TILE, tree_cells, tree_queue, tree_jobs)
 	grass_color.set_shader_parameter("explorer", hero.position)
 	_collect(grass_jobs, grass_center, grass_radius, _show_grass)
-	if not tree_queue.is_empty():
-		_trees(tree_queue.pop_front())
+	_collect(tree_jobs, tree_center, tree_radius, _show_trees, 1 if mobile else 2)
 	if mobile:
 		var pressure := clampf((base_scale - get_viewport().scaling_3d_scale) / (base_scale * 0.21), 0.0, 1.0)
+		tree_detail.adapt(tree_radius - 3, pressure)
 		layers[0].set_density(1.0 - 0.31 * pressure)
 		layers[1].set_density(1.0 - 0.48 * pressure)
 	var pending := false
@@ -155,24 +180,26 @@ func populate() -> void:
 			_refresh(tile, layer.radius, layer.width, layer.cells, layer.queue, layer.jobs)
 		_collect(layer.jobs, tile, layer.radius, layer.display)
 		pending = pending or not layer.queue.is_empty() or not layer.jobs.is_empty()
-	if not pending and grass_queue.is_empty():
-		waiting = grass_jobs.is_empty()
+	if not pending and grass_queue.is_empty() and tree_queue.is_empty():
+		waiting = grass_jobs.is_empty() and tree_jobs.is_empty()
 		return
 	var view := camera.global_basis.z if camera else Vector3.ZERO
 	var size := get_viewport().get_visible_rect().size
 	if (waiting and camera and last_eye.distance_squared_to(eye) < 0.16
 			and view.dot(last_view) > 0.99996 and is_equal_approx(last_fov, camera.fov) and size == last_size):
 		return
+	var planes := _ground_frustum(camera) if camera else []
 	var count := 2 if mobile else 4
-	var grass_planes := _ground_frustum(camera) if camera and (pending or not grass_queue.is_empty()) else []
+	var grass_planes := planes
 	var work := _schedule(grass_jobs, grass_queue, grass_center, GRASS_TILE, grass_planes, count, _grass, _show_grass)
+	work += _schedule(tree_jobs, tree_queue, tree_center, TREE_TILE, planes, count + 1, _trees, _show_trees)
 	for layer in layers:
 		if layer.needs_scan(eye, view, Vector3(size.x, size.y, camera.fov if camera else 0.0)):
 			if _schedule(layer.jobs, layer.queue, layer.center, layer.width, grass_planes, 1, layer.prepare, layer.display):
 				layer.last_eye = Vector3.INF
 		work += layer.jobs.size()
 	first_frame = false
-	waiting = work == 0 and grass_jobs.is_empty()
+	waiting = work == 0 and grass_jobs.is_empty() and tree_jobs.is_empty()
 	if waiting and camera:
 		last_eye = eye
 		last_view = view
@@ -187,7 +214,7 @@ func _schedule(jobs: Dictionary, queue: Array[Vector2i], center: Vector2i, width
 		if key == Vector2i.MAX:
 			break
 		var patch := Patch.new(key)
-		if key == center and first_frame and width == GRASS_TILE:
+		if key == center and first_frame and width in [GRASS_TILE, TREE_TILE]:
 			prepare.call(patch)
 			display.call(patch)
 		else:
@@ -196,7 +223,7 @@ func _schedule(jobs: Dictionary, queue: Array[Vector2i], center: Vector2i, width
 		submitted += 1
 	return submitted
 
-func _collect(jobs: Dictionary, center: Vector2i, radius: int, display: Callable) -> void:
+func _collect(jobs: Dictionary, center: Vector2i, radius: int, display: Callable, budget := -1) -> void:
 	for key: Vector2i in jobs.keys():
 		var patch: Patch = jobs[key]
 		if not WorkerThreadPool.is_task_completed(patch.task):
@@ -206,6 +233,9 @@ func _collect(jobs: Dictionary, center: Vector2i, radius: int, display: Callable
 		var offset := (key - center).abs()
 		if maxi(offset.x, offset.y) <= radius:
 			display.call(patch)
+			budget -= 1
+			if budget == 0:
+				break
 
 func _next_visible(queue: Array[Vector2i], center: Vector2i, width: float, planes: Array) -> Vector2i:
 	for i in queue.size():
@@ -252,7 +282,13 @@ func _in_view(key: Vector2i, width: float, planes: Array) -> bool:
 	var mid := (Vector2(key) + Vector2.ONE * 0.5) * width
 	var extra := 12.0
 	var half := width * 0.5 + extra
-	var center := Vector3(mid.x, land.height_at(mid.x, mid.y) + extra * 0.5, mid.y)
+	var center: Vector3
+	if width == TREE_TILE and tree_centers.has(key):
+		center = tree_centers[key]
+	else:
+		center = Vector3(mid.x, land.height_at(mid.x, mid.y) + extra * 0.5, mid.y)
+		if width == TREE_TILE:
+			tree_centers[key] = center
 	var extent := Vector3(half, width * 1.5 + extra, half)
 	for plane: Plane in planes:
 		if plane.distance_to(center) > plane.normal.abs().dot(extent):
@@ -420,12 +456,9 @@ func _show_grass(patch: Patch) -> void:
 			elif node.multimesh.mesh == close_grass:
 				node.visibility_range_end = 11.5
 
-func _trees(cell: Vector2i) -> void:
-	var batch := Pieces.new()
-	add_child(batch)
-	tree_cells[cell] = batch
+func _trees(batch: Patch) -> void:
+	var cell := batch.cell
 	var origin := Vector2(cell) * TREE_TILE
-	batch.position = Vector3(origin.x, 0, origin.y)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell) + 318034
 	# Jittered 7 m spacing in woods, loose groups on open slopes. Avoid the
@@ -452,30 +485,62 @@ func _trees(cell: Vector2i) -> void:
 		var tint := Color("bbe1ac").lerp(Color("fff1b1"), rng.randf())
 		var yaw := Basis(Vector3.UP, rng.randf() * TAU)
 		var size := Vector3(spread, 1.0, spread) * height
-		batch.put(mesh, base, size / mesh.get_aabb().end.y, tint, yaw)
+		batch.put(mesh, base, size / float(model_heights[mesh]), tint, yaw)
 		if mesh != pine:
 			batch.put(far_tree, base, size, tint, yaw)
 	_outcrops(batch, origin, rng)
-	batch.finish((tree_radius + 1) * TREE_TILE, true, field_stone)
+	batch.measure_trees(tree_mesh_bounds)
+
+func _show_trees(patch: Patch) -> void:
+	var batch := Node3D.new()
+	add_child(batch)
+	tree_cells[patch.cell] = batch
+	var origin := Vector2(patch.cell) * TREE_TILE
+	batch.position = Vector3(origin.x, 0, origin.y)
+	for mesh: Mesh in patch.groups:
+		var items: Array = patch.groups[mesh]
+		var instances := MultiMesh.new()
+		instances.transform_format = MultiMesh.TRANSFORM_3D
+		instances.use_colors = true
+		instances.mesh = mesh
+		instances.instance_count = items.size()
+		instances.custom_aabb = patch.tree_boxes[mesh]
+		for i in items.size():
+			instances.set_instance_transform(i, items[i][0])
+			instances.set_instance_color(i, items[i][1])
+		var model := MultiMeshInstance3D.new()
+		model.multimesh = instances
+		model.visibility_range_end = (tree_radius + 1) * TREE_TILE
+		batch.add_child(model)
+	for cluster: Patch in patch.stones.values():
+		var group := Pieces.new()
+		batch.add_child(group)
+		group.groups = cluster.groups
+		group.finish(112.0, false)
 	# Use the same bounds for each species and the combined distant mesh, so
 	# their visibility ranges always hand off at the same distance on slopes.
 	var bounds := AABB()
-	if batch.get_child_count() > 1:
-		for node in batch.get_children():
-			if node is MultiMeshInstance3D and node.multimesh.mesh == far_tree:
-				bounds = node.get_aabb().grow(4.0)
-	var switch_at := 65.0 + (tree_radius - 3) * 21.0
+	for mesh: Mesh in patch.tree_boxes:
+		if mesh == far_tree or mesh in trees:
+			var box: AABB = patch.tree_boxes[mesh].grow(2.1 if mesh == far_tree else 0.65)
+			bounds = box if not bounds.has_volume() else bounds.merge(box)
+	var switch_at := 56.0 + (tree_radius - 3) * 15.0
 	for node in batch.get_children():
 		if node is not MultiMeshInstance3D:
 			continue
 		var mesh: Mesh = node.multimesh.mesh
-		if mesh == far_tree:
+		if mesh == pine:
+			node.extra_cull_margin = 0.18
+		elif mesh == far_tree:
 			node.custom_aabb = bounds
 			node.visibility_range_begin = switch_at
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif mesh in trees:
 			node.custom_aabb = bounds
+			node.lod_bias = [0.52, 0.76, 1.0][tree_radius - 3]
 			node.visibility_range_end = switch_at
+		if mobile:
+			tree_detail.attach(node)
 
 func _protected(p: Vector2) -> bool:
 	var monarch := (p - Vector2(1039.06, 1426.0)) / Vector2(21.0, 30.0)
@@ -486,7 +551,8 @@ func _protected(p: Vector2) -> bool:
 	return (monarch.length_squared() < 1.0 or hollow.length_squared() < 1.0 or
 		meadow.length_squared() < 1.0 or fort.length_squared() < 1.0 or wreck.length_squared() < 1.0)
 
-func _outcrops(batch: Pieces, origin: Vector2, rng: RandomNumberGenerator) -> void:
+func _outcrops(batch: Patch, origin: Vector2, rng: RandomNumberGenerator) -> void:
+	var clusters := batch.stones
 	for i in 9:
 		var anchor := Vector2(rng.randf(), rng.randf()) * TREE_TILE
 		var p := origin + anchor
@@ -497,6 +563,10 @@ func _outcrops(batch: Pieces, origin: Vector2, rng: RandomNumberGenerator) -> vo
 			continue
 		var width := rng.randf_range(0.43, 1.42) * (1.55 if biome >= 6 else 1.0)
 		var tilt := Basis(Vector3.UP, rng.randf() * TAU)
+		var normal := land.normal_at(p.x, p.y)
+		var steep := 1.0 - smoothstep(0.52, 0.9, normal.y)
+		width *= 1.0 + steep * 0.61
+		tilt = Basis(Quaternion(Vector3.UP, Vector3.UP.lerp(normal, 0.42).normalized())) * tilt
 		var tint := Color("848182").lerp(Color("c1b69b"), rng.randf())
 		for j in 3:
 			var offset := anchor + Vector2.from_angle(j * 2.4 + i) * width * j * 0.84
@@ -507,4 +577,7 @@ func _outcrops(batch: Pieces, origin: Vector2, rng: RandomNumberGenerator) -> vo
 			if y < 1.30:
 				continue
 			var size := Vector3(1.23, rng.randf_range(0.54, 1.23), 0.94) * width / (j + 1)
-			batch.put(field_stone, Vector3(offset.x, y - size.y * 0.11, offset.y), size, tint, tilt)
+			var key := Vector2i((anchor / (TREE_TILE * 0.5)).floor())
+			if not clusters.has(key):
+				clusters[key] = Patch.new(key)
+			clusters[key].put(field_stone, Vector3(offset.x, y - size.y * 0.11, offset.y), size, tint, tilt)

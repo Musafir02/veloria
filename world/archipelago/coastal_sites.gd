@@ -90,7 +90,47 @@ func _hull_point(z: float, height: float, side: float) -> Vector3:
 	var shear := 0.52 + 1.55 * pow(absf(t * 2.0 - 1.0), 2.0)
 	return Vector3(side * width * flare, height * (2.8 + shear) - 0.58, z)
 
+func _stranded_cutter(site: Pieces) -> void:
+	var keel := Vector3(37.1, -site.position.y - 0.84, 42.2)
+	var axes := Basis(Vector3.UP, -0.29) * Basis(Vector3.BACK, -0.29) * Basis(Vector3.RIGHT, 0.094)
+	var hull := SurfaceTool.new()
+	hull.begin(Mesh.PRIMITIVE_TRIANGLES)
+	hull.set_smooth_group(-1)
+	for i in 14:
+		var z0 := -11.0 + i * 1.64
+		var z1 := z0 + 1.655
+		for side: float in [-1.0, 1.0]:
+			var rib := keel + axes * _hull_point(z0, 0.06, side)
+			var gunwale := keel + axes * _hull_point(z0, 1.07, side)
+			site.beam(rib, gunwale, 0.26, WET_WOOD)
+			for plank in 6:
+				if i < 3 and plank > i + 2:
+					continue
+				var lo := plank / 6.0
+				var hi := lo + 0.158
+				var shade := WET_WOOD.lerp(TIMBER, 0.53 + 0.36 * cos(i * 3.8 + plank))
+				var corners := []
+				for h: float in [lo, hi]:
+					for z: float in [z0, z1]:
+						corners.append(keel + axes * _hull_point(z, h, side))
+				_plank(hull, corners, shade)
+	_install(site, "StrandedCutter", hull, timber)
+	var mast := keel + axes * Vector3(0, 12.8, -1.6)
+	var yard := axes * Basis(Vector3.UP, -0.46)
+	var center := mast - axes.y * 2.7
+	site.beam(keel, mast, 0.53, TIMBER)
+	site.beam(center - yard.x * 4.7, center + yard.x * 4.7, 0.27, WET_WOOD)
+	for side: float in [-1, 1]:
+		site.beam(center + yard.x * 4.6 * side, mast, 0.076, IRON)
+		site.beam(keel + axes * Vector3(side * 3.6, 2.5, 5.1), mast, 0.071, IRON)
+	add_canvas(site, center - yard.x * 4.3, yard, Vector2(8.6, 5.1), Color("ccb484"), false)
+	for i in 8:
+		var step := keel + axes * Vector3(0, 1.27, i * 1.28 - 5.0)
+		site.put(site.cube, step, Vector3(5.7, 0.21, 1.23), TIMBER, axes)
+	site.barrier(keel + axes.y * 1.1, Vector3(5.7, 0.5, 10.4), axes)
+
 func fortress_details(site: Pieces) -> void:
+	_stranded_cutter(site)
 	for x: float in [-13.0, 13.0]:
 		for z: float in [-13.0, 13.0]:
 			var base := _surface(site, Vector2(x, z))
@@ -117,6 +157,16 @@ func fortress_details(site: Pieces) -> void:
 		var banner := p + Vector3(0, 5.25, 0.98)
 		site.beam(banner - Vector3.RIGHT * 0.84, banner + Vector3.RIGHT * 0.84, 0.086, IRON)
 		add_canvas(site, banner - Vector3.RIGHT * 0.73, Basis.IDENTITY, Vector2(1.46, 3.2), Color("8d5341"), false)
+	for i in 12:
+		var angle := i * TAU / 12.0
+		var toward := Vector3(sin(angle), 0, cos(angle))
+		var axis := Basis(Vector3.UP, angle)
+		var base := _surface(site, Vector2(0, -4)) + toward * 5.59
+		for level: float in [14.5, 18.2]:
+			var opening := base + Vector3.UP * level
+			site.put(site.cube, opening, Vector3(0.82, 2.13, 0.23), Color("25232c"), axis)
+			site.put(site.cube, opening + Vector3.UP * 1.14, Vector3(1.16, 0.26, 0.51), TRIM, axis)
+			site.put(site.cube, opening - Vector3.UP * 1.14, Vector3(1.28, 0.22, 0.54), TRIM, axis)
 	var entry := _surface(site, Vector2(0, 20))
 	for i in 7:
 		var p := _surface(site, Vector2(-0.65 * sin(i), 18.8 - 1.01 * i))

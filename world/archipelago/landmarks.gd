@@ -1,5 +1,6 @@
 extends Node3D
 
+const Oak := preload("res://world/archipelago/oak.gd")
 const Terrain := preload("res://world/archipelago/terrain.gd")
 const Pieces := preload("res://world/pieces.gd")
 const Botanical := preload("res://world/botanical.gd")
@@ -13,6 +14,7 @@ const GOLD := Color("bd9351")
 
 const Plants := preload("res://world/archipelago/plant_meshes.gd")
 var land: Terrain
+var tree_detail: Oak.Detail
 var coast := preload("res://world/archipelago/coastal_sites.gd").new()
 var alpine_tree: Mesh
 var sanctuaries := preload("res://world/archipelago/sanctuaries.gd").new()
@@ -22,12 +24,28 @@ var glowing_crystal: ArrayMesh
 var rock: ArrayMesh
 var mossy_rock: ArrayMesh
 var worldroot: Mesh
+var far_oak: Mesh
+var far_veteran: Mesh
+var fir: Mesh
+var timber := CylinderMesh.new()
+var leaf := SphereMesh.new()
 var pending: Array
 var camera_tile := Vector2i.MAX
 
 func build(terrain: Terrain, spawn: Vector3) -> void:
 	land = terrain
 	coast.setup(terrain)
+	timber.radial_segments = 9
+	timber.top_radius = 0.43
+	timber.bottom_radius = 0.5
+	timber.height = 1.0
+	leaf.radial_segments = 5
+	leaf.rings = 2
+	var pigment := StandardMaterial3D.new()
+	pigment.vertex_color_use_as_albedo = true
+	pigment.roughness = 0.96
+	timber.material = pigment
+	leaf.material = pigment
 	alpine_tree = Plants.pine()
 	crystal = _faceted([Vector3(0, 0, 0.64), Vector3(0.21, 0.74, 1.0), Vector3(0.53, 1.0, 0.002)], 6)
 	glowing_crystal = crystal.duplicate()
@@ -39,10 +57,13 @@ func build(terrain: Terrain, spawn: Vector3) -> void:
 	var lichen := ShaderMaterial.new()
 	lichen.shader = preload("res://world/archipelago/landmark_stone.gdshader")
 	lichen.set_shader_parameter("relief", preload("res://assets/archipelago/ground_detail.png"))
+	lichen.set_shader_parameter("loose_stone", true)
 	lichen.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	mossy_rock.surface_set_material(0, lichen)
 	var botanist := Botanical.new()
-	worldroot = botanist._models(preload("res://assets/meadow/TwistedTree_3.gltf"), "tree", true)[0]
+	worldroot = Oak.new().build(2)
+	far_oak = Plants.distant_tree()
+	far_veteran = Plants.distant_tree(true)
 	sanctuaries.prepare(terrain, botanist)
 	botanist.grove.free()
 	botanist.shrubs.free()
@@ -85,11 +106,14 @@ func _make(marker: Dictionary) -> void:
 		"giant_sword": _blade(site)
 		"giant_statue":
 			sanctuaries.monarch(site, worldroot)
+			_log(site, Vector2(-10.5, -31.0), Vector2(-6.5, -26.2))
+			_log(site, Vector2(9.0, -18.8), Vector2(14.2, -18.1))
 			_verge(site, Vector2(1.1, -34.4), 1.56)
 			_verge(site, Vector2(9.2, -34), 1.27)
 		"floating_islands": _skyfall(site, float(marker.asset_y_m) - site.position.y)
 		"cave_entrance":
 			sanctuaries.hollow(site, worldroot, glowing_crystal)
+			_log(site, Vector2(-11.2, 19.3), Vector2(-6.3, 16.8))
 			_verge(site, Vector2(5.7, 24.2), 1.95)
 			_verge(site, Vector2(-6.9, 22.0), 1.64)
 		"sea_cave": _sea_cave(site)
@@ -110,8 +134,58 @@ func _make(marker: Dictionary) -> void:
 		"ruined_city", "village", "monastery": _settlement(site, kind)
 		"submerged_temple", "island_ruins", "coastal_ruins", "shrine": _shrine(site, kind)
 		"mountain_viewpoint", "wetland": _lookout(site, kind == "wetland")
+	_tree_groups(site)
 	site.finish(0.0, true, sanctuaries.roots)
 	_collision(site, get_parent().get_node("Explorer").position)
+
+func _tree_groups(site: Pieces) -> void:
+	var cells := {}
+	var broadleaf := [worldroot, sanctuaries.oak, sanctuaries.veteran]
+	var distant := [far_oak, far_veteran]
+	var crowns := broadleaf + distant
+	for mesh in broadleaf + [fir, alpine_tree]:
+		if not mesh or not site.groups.has(mesh):
+			continue
+		for item in site.groups[mesh]:
+			var pose: Transform3D = item[0]
+			var key := Vector3i(floori(pose.origin.x / 24.0), int(mesh == sanctuaries.veteran), floori(pose.origin.z / 24.0))
+			if not cells.has(key):
+				cells[key] = Pieces.new()
+				site.add_child(cells[key])
+			var cell: Pieces = cells[key]
+			if not cell.groups.has(mesh):
+				cell.groups[mesh] = []
+			cell.groups[mesh].append(item)
+			if mesh in broadleaf:
+				var proxy := far_veteran if mesh == sanctuaries.veteran else far_oak
+				if not cell.groups.has(proxy):
+					cell.groups[proxy] = []
+				pose.basis = pose.basis.scaled(Vector3.ONE * mesh.get_aabb().end.y)
+				cell.groups[proxy].append([pose, item[1]])
+		site.groups.erase(mesh)
+	for cell: Pieces in cells.values():
+		cell.finish()
+		var bounds := AABB()
+		for node in cell.get_children():
+			if node is MultiMeshInstance3D and node.multimesh.mesh in crowns:
+				var box: AABB = node.get_aabb()
+				bounds = box if not bounds.has_volume() else bounds.merge(box)
+		for node in cell.get_children():
+			if node is not MultiMeshInstance3D:
+				continue
+			if tree_detail:
+				tree_detail.attach(node)
+			var tree: Mesh = node.multimesh.mesh
+			if tree in crowns:
+				node.custom_aabb = bounds.grow(2.0)
+				var handoff := maxf(75.0, bounds.size.y * 6.0)
+				if tree in distant:
+					node.visibility_range_begin = handoff
+					node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				else:
+					node.visibility_range_end = handoff
+			else:
+				node.extra_cull_margin = 0.45
 
 func _grade(site: Pieces, x: float, z: float) -> float:
 	return land.height_at(site.position.x + x, site.position.z + z) - site.position.y
@@ -134,6 +208,73 @@ func _verge(site: Pieces, center: Vector2, size: float) -> void:
 		if i > 0:
 			var scale := (0.56 + 0.18 * cos(i * 5.3)) / sanctuaries.fern.get_aabb().end.y
 			site.put(sanctuaries.fern, base, Vector3.ONE * scale, Color("e9efa6"), Basis(Vector3.UP, i * 1.9))
+
+func _foot(site: Pieces, offset: Vector2) -> Vector3:
+	var world := Vector2(site.position.x, site.position.z) + offset
+	return Vector3(offset.x, land.surface_height_at(world.x, world.y) - site.position.y, offset.y)
+
+func _log(site: Pieces, a: Vector2, b: Vector2) -> void:
+	var start := _foot(site, a) + Vector3.UP * 0.27
+	var end := _foot(site, b) + Vector3.UP * 0.23
+	var axis := Basis(Quaternion(Vector3.UP, start.direction_to(end)))
+	var size := Vector3(0.78, start.distance_to(end), 0.78)
+	site.put(timber, (start + end) * 0.5, size, Color("604232"), axis)
+	site.barrier((start + end) * 0.5, size * 0.9, axis)
+	for point: Vector3 in [start, end]:
+		site.put(timber, point, Vector3(0.59, 0.03, 0.59), Color("d69b5f"), axis)
+		site.put(timber, point, Vector3(0.35, 0.038, 0.35), Color("a66c45"), axis)
+	for j in 7:
+		var join := start.lerp(end, 0.1 + j * 0.125)
+		var limb := (Vector3.UP + axis.x * sin(j * 2.7)).normalized()
+		if j % 3 == 1:
+			var stub := Basis(Quaternion(Vector3.UP, limb))
+			var height := 0.68 + 0.23 * sin(j * 1.4)
+			site.put(timber, join + limb * height * 0.5, Vector3(0.18, height, 0.18), WOOD, stub)
+			site.put(timber, join + limb * height, Vector3(0.124, 0.022, 0.124), Color("c79957"), stub)
+		site.put(leaf, join + limb * 0.31, Vector3(0.32, 0.086, 0.61 + 0.16 * sin(j)), MOSS.lerp(Color("78853c"), 0.45 + 0.35 * sin(j)), Basis(Quaternion(Vector3.UP, limb)) * Basis(Vector3.UP, j))
+	_verge(site, a, 0.74)
+
+func _remnant(site: Pieces, origin: Vector2, yaw: float) -> void:
+	var axes := Basis(Vector3.UP, yaw)
+	var along := Vector2(axes.x.x, axes.x.z)
+	for j in 7:
+		var foot := _foot(site, origin + along * (j * 1.14))
+		var rows := 5 if j == 1 else 3 if j < 3 else 2 if j == 3 or j == 6 else 1
+		for row in rows:
+			var pos := foot + Vector3.UP * (0.15 + row * 0.48) + axes.x * (0.11 * sin(row * 3.7))
+			site.box(pos, Vector3(1.12, 0.49, 0.86), STONE.lerp(TRIM, 0.4 + 0.27 * cos(j + row)), true, yaw)
+		var cap := foot + Vector3.UP * (rows * 0.48 + 0.014)
+		site.box(cap, Vector3(1.16, 0.24, 0.95), MOSS, false, yaw + 0.054 * sin(j * 4.1))
+		if j in [0, 2, 4, 6]:
+			var offset := origin + along * (j * 1.14) + Vector2(axes.z.x, axes.z.z) * (0.8 + 0.27 * cos(j))
+			var chunk := _foot(site, offset)
+			site.put(site.cube, chunk, Vector3(0.54, 0.32, 0.47), STONE, axes * Basis(Vector3.FORWARD, 0.33 * cos(j)) * Basis(Vector3.UP, j))
+			for chip in 3:
+				var scatter := offset + Vector2.from_angle(chip * 2.39 + j) * 0.46
+				_stone(site, _foot(site, scatter), Vector3(0.21, 0.15, 0.19) * (1.0 - 0.22 * chip), TRIM, j + chip)
+		for k in 3:
+			var start := cap + axes.x * (k * 0.34 - 0.36) + axes.z * (0.46 + 0.033 * sin(j * 3.1 + k))
+			var length := mini(rows * 3, 3 + (j * 7 + k * 5) % 11)
+			for i in length:
+				var drop := start - Vector3.UP * i * 0.117 + axes.x * sin(i * 0.72 + k + j) * 0.096
+				drop += axes.z * (0.045 + sin(i + j) * 0.028)
+				var tint := Color("354d29").lerp(Color("809437"), 0.46 + 0.43 * sin(i + k + j))
+				site.put(leaf, drop, Vector3(0.252, 0.164, 0.073) * (1.0 - 0.31 * i / length), tint, axes * Basis(Vector3.BACK, 0.72 if i % 2 else -0.72))
+		if j % 2 == 0:
+			_verge(site, origin + along * (j * 1.14) + Vector2(axes.z.x, axes.z.z), 0.76)
+
+func _bluff(site: Pieces, origin: Vector2, yaw: float, scale: float) -> void:
+	var axes := Basis(Vector3.UP, yaw)
+	for i in 8:
+		var offset := origin + Vector2(axes.x.x, axes.x.z) * (i - 3.5) * 3.2 * scale
+		offset += Vector2(axes.z.x, axes.z.z) * (1.7 * sin(i * 2.35 + yaw) + 0.62 * cos(i * 3.2))
+		var foot := _foot(site, offset)
+		var rise := (3.8 + 1.13 * sin(i * 4.33) - 0.54 * absf(i - 3.5)) * scale
+		var tilt := axes * Basis(Vector3.UP, i * 2.39) * Basis(Vector3.FORWARD, 0.08 + 0.23 * sin(i * 1.78))
+		var size := Vector3((3.41 + sin(i * 1.42)) * scale, rise * 1.53, 3.2 * scale)
+		site.put(mossy_rock, foot, size, Color("938d87"), tilt)
+		site.barrier(foot + Vector3.UP * rise * 0.46, Vector3(4.0 * scale, rise, 4.0 * scale), tilt)
+		_verge(site, offset + Vector2(axes.z.x, axes.z.z) * 2.8 * scale, 1.34 * scale)
 
 func _blade(site: Pieces) -> void:
 	const SCALE := 0.88
@@ -165,10 +306,13 @@ func _blade(site: Pieces) -> void:
 		var foot := Vector3(offset.x, _grade(site, offset.x, offset.y) - 0.28, offset.y)
 		site.put(sanctuaries.outcrop, foot, Vector3(1.46, 0.82, 0.87) * size, Color("e5dfb7"),
 			Basis(Vector3.UP, angle) * Basis(Vector3.BACK, 0.4))
+	_bluff(site, Vector2(39, 14), -0.43, 1.22)
+	_bluff(site, Vector2(-54, -14), 0.18, 1.84)
+	_remnant(site, Vector2(20.4, 33.5), 0.36)
 	_tree(site, Vector2(-24, 45), 12.8)
 	_tree(site, Vector2(-25, 29), 7.9)
 	_tree(site, Vector2(24, 23), 7.8)
-	_tree(site, Vector2(-22.4, 58), 17.8)
+	_tree(site, Vector2(-22.4, 58), 17.8, true)
 	for offset: Vector2 in [Vector2(-22, 56), Vector2(-18, 56), Vector2(1, 51),
 			Vector2(-13, 38), Vector2(16, 31), Vector2(-3, 59), Vector2(3, 63), Vector2(-18.2, 60.8)]:
 		_verge(site, offset, 1.6 + 0.56 * sin(offset.x))
@@ -268,18 +412,24 @@ func _terrace_ruins(site: Pieces, top: Vector3, span: float, i: int) -> void:
 
 func _overlook(site: Pieces, gate: Mesh) -> void:
 	# A thawed pass gives a clear west-to-east view under the broken colonnade.
+	_tree(site, Vector2(-183.5, -12.8), 12.7)
+	_verge(site, Vector2(-178, 0.3), 1.32)
+	_verge(site, Vector2(-173, 1.2), 1.18)
 	var overlook := Vector3(-166, _grade(site, -166, -12), -12)
 	_sky_gate(site, gate, overlook, 1.08, -1.17)
 	for p: Vector2 in [Vector2(-176, -15), Vector2(-165, -19), Vector2(-161, -16),
 			Vector2(-157, -6), Vector2(-169, 9), Vector2(-178, 8), Vector2(-184, -11)]:
 		_verge(site, p, 2.4)
+	fir = Plants.pine(true)
+	var ridge := Vector2(-171.1, 4.65)
+	var trunk := Vector3(ridge.x, _grade(site, ridge.x, ridge.y) - 0.41, ridge.y)
+	site.put(fir, trunk, Vector3(14.2, 15.6, 14.2), Color.WHITE, Basis(Vector3.UP, 1.75))
 	for p: Vector2 in [Vector2(-179, -22), Vector2(-165, -22), Vector2(-151, -18),
 			Vector2(-136, -13), Vector2(-146, 15), Vector2(-167, 19)]:
 		var base := Vector3(p.x, _grade(site, p.x, p.y) - 0.32, p.y)
-		site.put(alpine_tree, base, Vector3.ONE * (11.5 + 3.4 * sin(p.x)), Color.WHITE, Basis(Vector3.UP, p.x))
+		site.put(fir, base, Vector3.ONE * (11.5 + 3.4 * sin(p.x)), Color.WHITE, Basis(Vector3.UP, p.x))
 
-	var fir := Plants.pine(true)
-	for p: Vector3 in [Vector3(-168.5, 16.3, 10.7), Vector3(-157, 7.9, 4), Vector3(-144, 14.9, 12),
+	for p: Vector3 in [Vector3(-173.5, 16.3, 14.7), Vector3(-157, 7.9, 4), Vector3(-144, 14.9, 12),
 			Vector3(-159, 5.8, -5), Vector3(-149, 9.3, -7), Vector3(-150, 7.3, 19)]:
 		var foot := Vector3(p.x, _grade(site, p.x, p.z) - 0.18, p.z)
 		site.put(fir, foot, Vector3.ONE * p.y, Color.WHITE, Basis(Vector3.UP, p.z))
@@ -421,7 +571,31 @@ func _fortress(site: Pieces) -> void:
 	_arch(site, Vector3(0, 0, 13), 4.4, 0.0)
 	_tower(site, Vector3(0, 0, -4), 5.6, 24.0)
 	coast.fortress_details(site)
-	_tree(site, Vector2(0.9, 36), 12.4)
+	_tree(site, Vector2(-13.2, 63.0), 15.6)
+	_arch(site, _foot(site, Vector2(-5.8, 53.1)), 2.85, 0.12)
+	_bluff(site, Vector2(63.5, 11.3), 0.07, 1.45)
+	_bluff(site, Vector2(97.0, 8.0), -0.47, 1.12)
+	_bluff(site, Vector2(44.0, 17.5), 0.74, 1.24)
+	_verge(site, Vector2(9.4, 62.0), 1.59)
+	_verge(site, Vector2(5.2, 71.0), 1.76)
+	var flag := _foot(site, Vector2(8.5, 54.6))
+	site.put(timber, flag + Vector3.UP * 2.5, Vector3(0.17, 5.6, 0.17), WOOD)
+	site.beam(flag + Vector3(-1.92, 4.9, 0), flag + Vector3(0.24, 4.9, 0), 0.14, WOOD)
+	coast.add_canvas(site, flag + Vector3(-1.76, 4.87, 0), Basis.IDENTITY, Vector2(1.54, 2.93), Color("234967"), false)
+	var last := Vector3.ZERO
+	for j in 6:
+		var post := _foot(site, Vector2(10.6 + sin(j * 0.61) * 1.7, 42 + j * 3.4))
+		var head := post + Vector3.UP * (1.04 + 0.11 * sin(j * 2.53))
+		site.put(timber, post + Vector3.UP * 0.45, Vector3(0.21, 1.43, 0.24), WOOD)
+		if j > 0:
+			var middle := last.lerp(head, 0.5) - Vector3.UP * 0.27
+			site.beam(last, middle, 0.062, WOOD)
+			site.beam(middle, head, 0.062, WOOD)
+		last = head
+	_remnant(site, Vector2(6.6, 32.2), -0.73)
+	_remnant(site, Vector2(-14.0, 24.2), 0.49)
+	_bluff(site, Vector2(32.4, 3.5), -0.95, 1.49)
+	_tree(site, Vector2(-12.8, 38), 12.4)
 	_tree(site, Vector2(14.5, 32), 9.5)
 	_tree(site, Vector2(-9, 30), 10.1)
 	_verge(site, Vector2(4.2, 37.0), 1.77)
@@ -456,10 +630,12 @@ func _root(site: Pieces) -> void:
 		site.beam(Vector3.UP * 4, joint, 3.3, WOOD)
 		site.beam(joint, end, 1.5, WOOD)
 
-func _tree(site: Pieces, offset: Vector2, height: float) -> void:
+func _tree(site: Pieces, offset: Vector2, height: float, framing := false) -> void:
 	var base := Vector3(offset.x, _grade(site, offset.x, offset.y) - 0.15, offset.y)
-	var size := height / worldroot.get_aabb().end.y
-	site.put(worldroot, base, Vector3(1.46, 1.0, 1.52) * size, Color.WHITE, Basis(Vector3.UP, 0.3 + offset.x))
+	var model := sanctuaries.veteran if framing else worldroot
+	var size := height / model.get_aabb().end.y
+	var yaw := 0.53 if framing else 0.3 + offset.x
+	site.put(model, base, Vector3(1.46, 1.14 if framing else 1.0, 1.52) * size, Color.WHITE, Basis(Vector3.UP, yaw))
 	site.barrier(base + Vector3.UP * height * 0.18, Vector3(0.095, 0.38, 0.095) * height)
 
 func _aqueduct(site: Pieces) -> void:

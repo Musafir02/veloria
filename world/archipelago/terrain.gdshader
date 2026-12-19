@@ -28,11 +28,18 @@ void fragment() {
 	float patch = field.r * 0.63 + clumps.g * 0.64 + clumps.r * 0.29;
 	float turf = smoothstep(0.025, 0.11, COLOR.g - COLOR.b) * smoothstep(-0.035, 0.043, COLOR.g - COLOR.r);
 	float snow = smoothstep(0.38, 0.68, COLOR.b);
-	float cliff = 1.0 - smoothstep(0.52, 0.86, n.y + patch * 0.27);
+	float cliff = 1.0 - smoothstep(0.59, 0.925, n.y + patch * 0.32 + 0.10 * grain.g);
 	float stone = max(cliff, snow * smoothstep(0.18, 0.42, patch + 1.22 * (1.0 - n.y)));
 	vec3 bed = texture(relief, (p + vec2(0.53, 1.21) * world_position.y) * 0.083).rgb - 0.5;
-	vec3 rock = mix(vec3(0.13, 0.145, 0.166), vec3(0.365, 0.31, 0.24), 0.47 + field.g);
-	rock *= 1.0 + bed.b * 1.4 + grain.b * 0.53 + clumps.r * 0.29;
+	vec3 rock = mix(vec3(0.091, 0.125, 0.166), vec3(0.286, 0.254, 0.22), 0.47 + field.g);
+	float strata = world_position.y * 0.71 + dot(p, vec2(0.087, -0.037)) + bed.r * 1.28 + clumps.g * 2.9 + field.g * 3.0;
+	float ledge = smoothstep(0.03, 0.16, fract(strata)) * (1.0 - smoothstep(0.83, 1.0, fract(strata)));
+	rock *= mix(vec3(0.71, 0.76, 0.88), vec3(1.11, 1.06, 0.99), ledge);
+	float seam = abs(fract(dot(p, vec2(0.24,-0.18)) + 0.23 * bed.g + 0.19 * field.r + floor(strata) * 0.31) - 0.5);
+	float fracture = 1.0 - smoothstep(0.005,0.039,seam);
+	float moss = smoothstep(0.51,0.84,n.y + patch * 0.46 + bed.r * 0.27);
+	rock = mix(rock,vec3(0.134,0.181,0.057),moss * 0.49);
+	rock *= 1.0 - 0.29 * fracture + bed.b * 1.4 + grain.b * 0.53 + clumps.r * 0.29;
 
 	// Cool hollows, sun-bleached ridges, and a dark root layer under nearby blades.
 	vec3 sod = COLOR.rgb * mix(vec3(0.47, 0.70, 0.86), vec3(1.24, 1.22, 0.83), smoothstep(-0.34, 0.39, patch));
@@ -51,26 +58,31 @@ void fragment() {
 	float heather = snow * (1.0 - smoothstep(580.0, 609.0, world_position.y))
 		* smoothstep(0.31, 0.75, thaw + patch * 0.92);
 	base = mix(base, vec3(0.166, 0.157, 0.081) * (0.94 + grain.r + clumps.r), heather);
+	float headland = 1.0 - smoothstep(0.55, 1.0, length((p - vec2(2122.0, 2521.0)) * vec2(0.088, 0.042)));
+	base = mix(base, vec3(0.21, 0.31, 0.057) * (0.92 + patch + grain.r), headland * smoothstep(0.76, 0.95, n.y));
 	float strand = length((p - vec2(3548.83, 3171.88)) * vec2(0.057, 0.040));
 	float sand = 1.0 - smoothstep(0.78, 1.36, strand + patch * 0.46);
 	vec3 shingle = vec3(0.46, 0.342, 0.191) * (0.94 + grain.g * 0.72 + clumps.r * 0.41);
-	base = mix(base, shingle, sand);
+	float beach = (1.0 - smoothstep(1.3, 4.4, world_position.y + patch * 2.8)) * step(0.0, world_position.y);
+	base = mix(base, shingle * vec3(1.24, 1.27, 1.31), max(sand, beach));
 	base = mix(base, rock, stone);
 
 	float trail = texture(trail_mask, (p * 0.512 + vec2(0.5)) / 2049.0).r;
-	float path = smoothstep(0.24, 0.74, trail + clumps.g * 0.33 + grain.r * 0.32) * (1.0 - cliff);
-	vec3 soil = mix(vec3(0.18, 0.092, 0.049), vec3(0.41, 0.254, 0.135), 0.56 + patch);
-	soil = mix(soil, vec3(0.39, 0.347, 0.268), smoothstep(0.11, 0.31, grain.g));
-	base = mix(base, soil * (0.96 + 0.87 * grain.g + clumps.b * 0.33), path);
+	float path = smoothstep(0.33, 0.84, trail + clumps.g * 0.33 + grain.r * 0.32) * (1.0 - cliff);
+	vec3 soil = mix(vec3(0.204, 0.118, 0.069), vec3(0.49, 0.314, 0.183), 0.56 + patch);
+	soil = mix(soil, vec3(0.36, 0.306, 0.228), smoothstep(0.11, 0.31, grain.g));
+	base = mix(base, soil * (0.96 + 0.52 * grain.g + clumps.b * 0.33), path);
 	// Small shading variations only, leaving the collision surface unchanged.
 	vec2 brush = mix(grain.rb, grain.gb, max(snow, path)) + 0.62 * clumps.gb;
-	vec3 micro = vec3(brush.x, 0.0, brush.y) * mix(0.33, 0.59, stone);
+	vec3 micro = vec3(brush.x, stone * (0.31 * ledge - 0.21 * fracture), brush.y) * mix(0.33, 0.59, stone);
 	NORMAL = mat3(VIEW_MATRIX) * normalize(n + micro);
 	// The roof blocks skylight on the uphill floor inside Crystal Hollow.
 	vec2 cave = p - vec2(580.08, 1080.08);
 	float shelter = (1.0 - smoothstep(3.9, 5.6, abs(cave.x))) *
 		smoothstep(-23.0, -18.0, cave.y) * (1.0 - smoothstep(7.0, 11.5, cave.y));
 	base = mix(base, vec3(0.022, 0.053, 0.055) * (1.0 + grain.b + patch), shelter);
+	float swath = smoothstep(-0.14, 0.06, field.g + clumps.b * 0.33 + 0.2 * grain.r);
+	base *= mix(vec3(0.79,0.87,0.96), vec3(1.06,1.035,0.96), swath);
 	ALBEDO = base * (1.0 - 0.19 * wet);
 	ROUGHNESS = 0.94 - wet * 0.15;
 }

@@ -37,6 +37,10 @@ func _run() -> void:
 			if child is MultiMeshInstance3D and child.multimesh.mesh == world.sites.sanctuaries.roots:
 				rooted = child.multimesh.instance_count > 1
 		_check(rooted, "%s batches the mature trees' roots" % part[1])
+	_check_visibility(terrain)
+	for cove: Vector2 in [Vector2(2186, 2518), Vector2(3598, 3204)]:
+		_check(terrain.surface_height_at(cove.x, cove.y) < -2.0 and terrain.biome_at(cove.x, cove.y) == 0
+			and world.water.surface_at(cove) == 0.0, "tidal inlet has swimmable depth at %s" % cove)
 	var exact := true
 	for entry in terrain.landmarks:
 		var site: Node3D = world.sites.sites[entry.id]
@@ -206,3 +210,29 @@ func _check_planting() -> void:
 		_check(detailed > 0 and detailed == distant and near_end == far_begin and near_end > 0.0,
 			"one distant crown per broadleaf and contiguous LOD ranges at preset %d" % level)
 	foliage.set_quality(world.graphics)
+	_check(foliage.grass_jobs.is_empty() and foliage.tree_jobs.is_empty() and foliage.grass_cells.is_empty()
+		and foliage.tree_cells.is_empty(), "quality change drains worker jobs before replacing vegetation")
+
+func _check_visibility(terrain: Terrain) -> void:
+	var camera := Camera3D.new()
+	world.add_child(camera)
+	camera.position = world.hero.position + Vector3.UP * 2.0
+	var plants = world.foliage
+	for width: float in [plants.GRASS_TILE, plants.TREE_TILE]:
+		var cell := Vector2i((Vector2(camera.position.x, camera.position.z) / width).floor())
+		var front := cell + Vector2i(0, -3)
+		var back := cell + Vector2i(0, 3)
+		var queue: Array[Vector2i] = [back, front]
+		camera.rotation.y = 0.0
+		var first: Vector2i = plants._next_visible(queue, cell, width, camera.get_frustum())
+		var hidden: Vector2i = plants._next_visible(queue, cell, width, camera.get_frustum())
+		camera.rotation.y = PI
+		var turned: Vector2i = plants._next_visible(queue, cell, width, camera.get_frustum())
+		_check(first == front and hidden == Vector2i.MAX and turned == back,
+			"camera reversal streams the previously hidden %d m cell" % width)
+	camera.free()
+	var occlusion := root.use_occlusion_culling
+	for tile: MeshInstance3D in terrain.detailed.values():
+		var proxy := tile.find_children("*", "OccluderInstance3D", false, false)
+		occlusion = occlusion and proxy.size() == 1 and proxy[0].occluder.get_vertices().size() == tile.mesh.surface_get_array_len(0)
+	_check(occlusion, "nearby terrain carries an occlusion surface independent of collision")
