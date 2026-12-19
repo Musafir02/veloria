@@ -15,6 +15,7 @@ class Detail:
 			bias = target
 			changed.emit(bias)
 
+var lobes: Array[Vector4] = []
 var wood_count := 0
 var mid_wood := PackedInt32Array()
 var far_wood := PackedInt32Array()
@@ -34,7 +35,7 @@ func build(species: int) -> ArrayMesh:
 	bark.set_shader_parameter("brush", preload("res://assets/nature/brush.png"))
 	var crown := ShaderMaterial.new()
 	crown.shader = preload("res://world/archipelago/oak_leaf.gdshader")
-	crown.set_shader_parameter("atlas", preload("res://assets/archipelago/oak_spray.svg"))
+	crown.set_shader_parameter("atlas", preload("res://assets/archipelago/oak_foliage.svg"))
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	wood.set_material(bark)
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -47,6 +48,7 @@ func build(species: int) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, wood.commit_to_arrays(), [], {0.0041: mid_wood, 0.0082: far_wood})
 	mesh.surface_set_material(0, bark)
 	var arrays := leaves.commit_to_arrays()
+	_bake_shade(arrays)
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var medium := PackedInt32Array()
 	var distant := PackedInt32Array()
@@ -70,7 +72,7 @@ func _broadleaf(species: int) -> void:
 		[0.095, 0.057, 0.041, 0.035, 0.036, 0.027, 0.007], 14, girth)
 	for i in 7:
 		var ray := Vector3.RIGHT.rotated(up, i * 0.898 + 0.35)
-		var end := ray * rng.randf_range(0.112, 0.168)
+		var end := ray * rng.randf_range(0.126, 0.182)
 		_limb([up * rng.randf_range(0.13, 0.19) + ray * 0.011, ray * 0.054 + up * 0.052 - twist * 0.3,
 			end * 0.74 + up * 0.018, end - up * 0.045], [0.012, 0.031, 0.021, 0.006], 6, girth)
 	for j in 10:
@@ -79,7 +81,7 @@ func _broadleaf(species: int) -> void:
 		var t := j / 9.0
 		var origin := fork.lerp(shoulder, t * 1.5) if t <= 0.67 else shoulder.lerp(top, (t - 0.67) * 1.82)
 		var length := rng.randf_range(0.213, 0.256) * (1.0 - t * 0.31) * (1.0 + 0.16 * cos(j * 2.4 + crown_phase))
-		var knee := origin + ray * (length * 0.33) + up * rng.randf_range(0.079, 0.129)
+		var knee := origin + side * (0.023 * cos(j * 3.71)) + ray * (length * 0.33) + up * rng.randf_range(0.079, 0.129)
 		var elbow := origin + ray * (length * 0.72) + side * (0.033 + 0.036 * sin(j + crown_phase)) + up * 0.145
 		var tip := origin + ray * length + up * rng.randf_range(0.202, 0.253)
 		var weight := (1.0 - t * 0.44) * girth
@@ -104,10 +106,10 @@ func _veteran() -> void:
 	for i in 9:
 		var ray := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 9.0)
 		var turn := ray.cross(Vector3.UP) * sin(i * 3.7) * 0.035
-		var toe := ray * rng.randf_range(0.106, 0.181)
-		var knot := ray * 0.061 + Vector3(0.01, 0.044, 0)
+		var toe := ray * rng.randf_range(0.119, 0.196)
+		var knot := ray * 0.061 + Vector3(0.01, 0.054, 0)
 		_limb([trunk[3] + ray * 0.021, trunk[2] + ray * 0.03, knot, toe * 0.78 + turn + Vector3.UP * 0.023,
-			toe + turn * 0.5 - Vector3.UP * 0.049], [0.004, 0.014, 0.022, 0.013, 0.004], 6, 1.0)
+			toe + turn * 0.5 - Vector3.UP * 0.049], [0.004, 0.017, 0.025, 0.014, 0.004], 6, 1.0)
 	_limb([trunk[3], Vector3(0.084, 0.289, 0.004), Vector3(0.126, 0.346, 0.027),
 		Vector3(0.194, 0.393, 0.017), Vector3(0.242, 0.458, 0.025), Vector3(0.339, 0.511, 0.014)],
 		[0.019, 0.027, 0.018, 0.012, 0.008, 0.001], 9, 1.0)
@@ -123,17 +125,20 @@ func _veteran() -> void:
 		var side := ray.cross(Vector3.UP)
 		var origin: Vector3 = trunk[4 + i / 3]
 		var knee := origin + ray * 0.067 + Vector3.UP * rng.randf_range(0.057, 0.145)
-		var elbow := knee + ray * 0.081 + side * 0.031 + Vector3.UP * 0.047
+		var elbow := knee + ray * 0.081 + side * (0.031 + 0.045 * sin(i * 3.7)) + Vector3.UP * 0.047
 		var tip := elbow + ray * 0.073 + Vector3.UP * rng.randf_range(0.05, 0.136)
 		var fork := knee - side * 0.078 + Vector3.UP * 0.08
 		var bud := fork + ray * 0.05 + Vector3.UP * 0.068
 		_limb([origin, knee, elbow, tip], [0.021, 0.014, 0.009, 0.001], 7, 1.0)
 		_limb([knee, fork, bud], [0.01, 0.006, 0.001], 5, 1.0)
+		var crotch := elbow.lerp(tip, 0.35)
+		var twig := crotch - side * 0.062 + Vector3.UP * 0.038
+		_limb([crotch, twig, twig + ray * 0.044 + Vector3.UP * 0.035], [0.005, 0.003, 0.0008], 3, 1.0)
 		_cluster(tip, 0.153, 35)
 		_cluster(bud, 0.117, 22)
 	_cluster(trunk.back(), 0.179, 54)
-	_cluster(Vector3(0.131, 0.594, -0.043), 0.112, 24)
-	_cluster(Vector3(-0.018, 0.535, 0.108), 0.104, 21)
+	_cluster(Vector3(0.141, 0.623, -0.078), 0.137, 24)
+	_cluster(Vector3(-0.038, 0.584, 0.117), 0.128, 21)
 
 func _limb(points: Array, radii: Array, sides: int, weight: float) -> void:
 	if sides >= 7:
@@ -167,7 +172,7 @@ func _limb(points: Array, radii: Array, sides: int, weight: float) -> void:
 		for k in sides + 1:
 			var angle := TAU * k / sides
 			var normal := tangent.rotated(axis, angle)
-			var ridge := sin(5.0 * angle + 6.0 * distance) + 0.66 * cos(3.0 * angle - distance * 8.0)
+			var ridge := sin(5.0 * angle + 7.0 * distance) + 0.71 * cos(3.0 * angle - distance * 9.0)
 			var radius := float(radii[i]) * weight * (1.0 + 0.109 * ridge)
 			wood.set_normal((normal + axis * 0.11).normalized())
 			wood.set_uv(Vector2(float(k) / sides, distance))
@@ -194,7 +199,30 @@ func _simplify(indices: PackedInt32Array, first: int, rings: int, sides: int, st
 			var b := roundi(float((k + 1) * sides) / edges)
 			indices.append_array(PackedInt32Array([low + a, high + a, low + b, low + b, high + a, high + b]))
 
+func _bake_shade(arrays: Array) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for first in range(0, points.size(), 4):
+		var p := (points[first] + points[first + 1] + points[first + 2] + points[first + 3]) * 0.25
+		var cover := 0.0
+		for lobe in lobes:
+			var dy := lobe.y - p.y
+			if dy < -lobe.w * 0.6:
+				continue
+			var dx := lobe.x - p.x
+			var dz := lobe.z - p.z
+			var radius := lobe.w + maxf(0.0, dy) * 0.24
+			var overlap := 1.0 - (dx * dx + dz * dz) / (radius * radius)
+			if overlap > 0.0:
+				cover += overlap * smoothstep(-lobe.w * 0.6, lobe.w * 0.4, dy)
+		var sky := 1.0 / (1.0 + cover * 0.69)
+		var tint := Color(0.55,0.68,0.86,0.32).lerp(Color.WHITE, sky)
+		for k in 4:
+			colors[first + k] *= tint
+	arrays[Mesh.ARRAY_COLOR] = colors
+
 func _cluster(center: Vector3, radius: float, count: int) -> void:
+	lobes.append(Vector4(center.x,center.y,center.z,radius))
 	var phase := center.dot(Vector3(29, 37, 19)) + crown_phase
 	var reach := 1.0 + 0.12 * sin(phase)
 	for i in count:
@@ -202,7 +230,7 @@ func _cluster(center: Vector3, radius: float, count: int) -> void:
 		var span := sqrt(rng.randf())
 		var spread := ray * span * (1.0 + 0.11 * sin(i * 0.87 + phase))
 		spread.x *= reach
-		var rise := rng.randf_range(-0.27, 0.39) + 0.45 * (1.0 - span * span) - 0.12 * span
+		var rise := rng.randf_range(-0.26, 0.29) + 0.53 * sqrt(1.0 - span * span) - 0.19 * span
 		var p := center + (spread + Vector3.UP * rise) * radius
 		var shell := smoothstep(0.58, 1.0, span)
 		var tilt := rng.randf_range(-0.86, 1.16)
@@ -210,12 +238,13 @@ func _cluster(center: Vector3, radius: float, count: int) -> void:
 		var along := ray.rotated(right, rng.randf_range(-0.92, 0.64) - 0.19 * span)
 		var shade := clampf(0.39 + rise * 0.8 + rng.randf_range(-0.19, 0.17), 0.05, 1.0)
 		var layer := leaf_count / 4 % 3
-		var size: float = radius * rng.randf_range(0.32, 0.51) * [1.35, 1.02, 0.82][layer]
+		var size: float = radius * rng.randf_range(0.32, 0.51) * [1.25, 0.98, 0.8][layer]
 		var paint := 0.5 + 0.5 * sin(phase + i * 1.37)
 		var normal := (Vector3.UP * (1.04 + rise) + spread * 1.16).normalized()
-		var trim := 0.29 if mature else 0.16
+		var trim := 0.32 if mature else 0.21
 		size *= 1.0 - shell * trim - (0.14 if layer == 2 else 0.0)
-		var bend := right.cross(along) * size * (0.11 + 0.12 * paint)
+		var tile := 1.0 if (i + count) % 5 < 2 or (mature and shell > 0.5) else 0.0
+		var bend := right.cross(along) * size * (0.145 + 0.14 * paint)
 		var width := size * (0.88 + 0.18 * paint)
 		var first := leaf_count
 		leaf_count += 4
@@ -235,7 +264,8 @@ func _cluster(center: Vector3, radius: float, count: int) -> void:
 			pigment.a = 1.0
 			leaves.set_normal((normal + right * across * 0.21 + along * tip * 0.18).normalized())
 			leaves.set_color(pigment)
-			leaves.set_uv(Vector2(1.0 - uv.x if i % 2 else uv.x, uv.y))
+			var u := 1.0 - uv.x if i % 2 else uv.x
+			leaves.set_uv(Vector2(0.5 * (tile + u), uv.y))
 			leaves.set_uv2(Vector2(vertex.dot(Vector3(23.0,16.0,8.0)), (span * 0.65 + 0.35) * (0.44 + tip * 0.56)))
 			leaves.add_vertex(vertex)
 		for index in [0, 1, 2, 0, 2, 3]:

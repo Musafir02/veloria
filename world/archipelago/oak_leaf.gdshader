@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
 uniform sampler2D atlas : filter_linear_mipmap;
-varying vec3 foliage;
+varying vec4 foliage;
 varying flat float cutoff;
 
 void vertex() {
@@ -13,13 +13,13 @@ void vertex() {
 	float tip = UV2.y;
 	VERTEX.xz += vec2(0.009,0.004) * tip * (wind + 0.23 * flutter);
 	VERTEX.y += tip * 0.0036 * flutter;
-	foliage = COLOR.rgb;
+	foliage = COLOR;
 }
 
 void fragment() {
 	vec4 mask = texture(atlas,UV);
 	ALPHA = mask.a;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
-	ALBEDO = foliage * (0.38 + 0.98 * mask.r + 0.17 * (1.0 - UV.y));
-	BACKLIGHT = vec3(0.24,0.19,0.039) * mask.r;
+	ALBEDO = foliage.rgb * (0.47 + 0.89 * mask.r + 0.15 * (1.0 - UV.y));
+	BACKLIGHT = vec3(0.33,0.25,0.046) * (mask.b * foliage.a);
 }

@@ -289,8 +289,8 @@ static func distant_tree(mature := false) -> ArrayMesh:
 	for i in 9:
 		var angle := i * 2.4
 		var center := Vector3(cos(angle), 0.0, sin(angle)) * (0.193 + 0.038 * sin(i * 3.7) if i else 0.02)
-		center.y = 0.851 if i == 0 else 0.712 + 0.099 * sin(i * 1.7)
-		var radius := 0.181 if i == 0 else 0.136 + 0.022 * sin(i * 5.17)
+		center.y = 0.82 if i == 0 else 0.717 + 0.085 * sin(i * 1.7)
+		var radius := 0.196 if i == 0 else 0.147 + 0.021 * sin(i * 5.17)
 		if mature:
 			center.x += 0.04
 			if i == 3:
@@ -305,7 +305,8 @@ static func distant_tree(mature := false) -> ArrayMesh:
 		var first := STEM + i * (FORK + 2 * RING)
 		for k in 4:
 			var start := first + k * 9
-			horizon.append_array(PackedInt32Array([start, start + 1, start + 8]))
+			if k < 2:
+				horizon.append_array(PackedInt32Array([start, start + 18, start + 8]))
 			var dir := Vector3(cos(k * PI * 0.5), 0, sin(k * PI * 0.5))
 			var side := Vector3(-dir.z, 0, dir.x)
 			_face(mesh, joint + dir * 0.021, joint + side * 0.021, elbow + dir * 0.012, limb)
@@ -315,20 +316,23 @@ static func distant_tree(mature := false) -> ArrayMesh:
 			var pivot := center
 			var span := radius
 			if layer == 1:
-				pivot += Vector3(-sin(angle), -0.48, cos(angle)) * radius * 0.81
-				span *= 0.68
-			var upper := pivot + Vector3(0.39 * sin(angle), 0.78, 0.32 * cos(angle)) * span
-			var lower := pivot + Vector3(-0.21, -0.59, 0.12) * span
+				pivot += Vector3(-sin(angle), -0.32 + 0.55 * cos(i * 4.1), cos(angle)) * radius * 0.82
+				span *= 0.74
+			var upper := pivot + Vector3(0.38 * sin(angle), 0.78, 0.29 * cos(angle)) * span
+			var lower := pivot + Vector3(-0.21, -0.71, 0.12) * span
 			var ring := PackedVector3Array()
 			for j in 6:
 				var a := j * TAU / 6 + angle + layer * 0.49
-				var ray := Vector3(cos(a), 0.28 * sin(2.31 * a + i), sin(a))
-				ring.append(pivot + ray * span * (1.01 + 0.26 * sin(a * 4.0)))
+				if layer == 0:
+					a = (j / 3) * PI + (j % 3) * PI * 0.25 + angle
+				var ray := Vector3(cos(a), 0.035 + 0.17 * sin(2.31 * a + i), sin(a))
+				ring.append(pivot + ray * span * (0.98 + 0.16 * sin(a * 3.0 + i)))
 			for j in 6:
 				var next := (j + 1) % 6
 				var base := first + FORK + layer * RING + j * WEDGE
-				if j % 2 == 0:
-					horizon.append_array(PackedInt32Array([base, base + WEDGE + 1, base + 2, base + WEDGE + 3, base + 4, base + 5]))
+				if (layer == 0 and j % 3 != 1) or (layer == 1 and j % 2 == 0):
+					var end := base + WEDGE if layer == 1 or j % 3 == 0 else base
+					horizon.append_array(PackedInt32Array([base, end + 1, base + 2, end + 3, base + 4, base + 5]))
 				var shade := Color("436b42").lerp(Color("92a740"), 0.51 + sin(j * 4.2 + angle) * 0.24)
 				_face(mesh, ring[j], ring[next], upper, shade)
 				_face(mesh, ring[next], ring[j], lower, Color("38583a"))
